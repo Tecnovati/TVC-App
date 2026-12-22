@@ -653,6 +653,7 @@ function renderItems(){
     <div class="side"><div class="pr">${price==null?'Su richiesta':packOf(it)?fmt(Math.round(price*packOf(it).n*100)/100):fmt(price)}${price!=null&&packOf(it)?`<small>al ${esc(packOf(it).one)} · ${fmt(price)}/${esc(String(um).toLowerCase())}</small>`:um?`<small>al ${esc(um)}</small>`:''}</div>
     ${window.infoBtn?infoBtn(it):''}<button class="add${q?' in':''}" data-add="${n}" aria-label="Aggiungi ${esc(desc)}">${q?'✓ '+q:'+ Aggiungi'}</button></div></li>`}).join('')||'<li class="empty"><b>Nessun articolo trovato</b>Prova con un\'altra parola o un altro capitolo.</li>';
   $('more').hidden=list.length<=limit;
+  if(window.prefetchFoto)setTimeout(()=>prefetchFoto(list.slice(0,limit).map(it=>it[1])),400);
 }
 
 /* ---------- righe ---------- */
@@ -1251,8 +1252,16 @@ function docsOf(code){if(!DOCS||!code)return[];const c=String(code).trim().toUpp
   (DOCS.p||[]).forEach(([p,id])=>{if(c.startsWith(p))ids.add(id)});
   return [...ids].filter(id=>DOCS.f[id]).map(id=>({id,tipo:DOCS.f[id][0],tit:DOCS.f[id][1],m:DOCS.f[id][2],sz:DOCS.f[id][3]}))}
 window.infoBtn=it=>`<button type="button" class="ib${docsOf(it[1]).length?' on':''}" data-info="${it[0]}" aria-label="Informazioni e documenti di ${esc(it[2]||'')}" title="Informazioni e documenti">i</button>`;
+// le foto restano anche sul dispositivo: dalla seconda volta si vedono subito
+const IMGK='tvc-img-';
 function fileUrl(id){if(URLS[id])return Promise.resolve(URLS[id]);
-  return fetch('doc/'+id).then(r=>{if(!r.ok)throw new Error('Documento non disponibile');return r.blob()}).then(b=>URLS[id]=URL.createObjectURL(b))}
+  try{const c=localStorage.getItem(IMGK+id);if(c)return Promise.resolve(URLS[id]=c)}catch(e){}
+  return fetch('doc/'+id).then(r=>{if(!r.ok)throw new Error('Documento non disponibile');return r.blob()}).then(b=>{
+    if(/^image\//.test(b.type)&&b.size<200000)return new Promise(ok=>{const fr=new FileReader();fr.onload=()=>{try{localStorage.setItem(IMGK+id,fr.result)}catch(e){}ok(URLS[id]=fr.result)};fr.onerror=()=>ok(URLS[id]=URL.createObjectURL(b));fr.readAsDataURL(b)});
+    return URLS[id]=URL.createObjectURL(b)})}
+// appena compaiono articoli con foto nel catalogo, le foto si caricano in anticipo (poche alla volta)
+let pre=[],preOn=false;function prefetch(){if(preOn)return;const id=pre.shift();if(!id)return;preOn=true;fileUrl(id).catch(()=>{}).finally(()=>{preOn=false;setTimeout(prefetch,150)})}
+window.prefetchFoto=codes=>{if(!DOCS||DOCS.off)return;codes.slice(0,12).forEach(c=>docsOf(c).filter(d=>d.tipo==='Foto').forEach(d=>{if(!URLS[d.id]&&!pre.includes(d.id))pre.push(d.id)}));prefetch()};
 const ORD=['Foto','Scheda tecnica','Scheda di sicurezza','Certificazione','Manuale','Documentazione'];
 function sezione(it){const L=docsOf(it[1]);
   if(DOCS&&DOCS.off)return'<p class="hint">Foto e documenti si vedono nell\'app online.</p>';
@@ -1261,7 +1270,7 @@ function sezione(it){const L=docsOf(it[1]);
   const foto=L.filter(d=>d.tipo==='Foto'),altri=L.filter(d=>d.tipo!=='Foto').sort((a,b)=>ORD.indexOf(a.tipo)-ORD.indexOf(b.tipo));
   return (foto.length?`<div class="inf-ft">${foto.map(d=>`<button type="button" data-doc="${d.id}" class="inf-img" aria-label="Apri la foto"><img data-img="${d.id}" alt="${esc(d.tit)}"></button>`).join('')}</div>`:'')+
     (altri.length?`<ul class="inf-dl">${altri.map(d=>`<li><button type="button" data-doc="${d.id}"><span><b>${esc(d.tipo)}</b><small>${esc(d.tit)}${d.sz?' · '+(d.sz>1048576?(d.sz/1048576).toLocaleString('it-IT',{maximumFractionDigits:1})+' MB':Math.ceil(d.sz/1024)+' KB'):''}</small></span><span class="go2">Apri ›</span></button></li>`).join('')}</ul>`:'')}
-function caricaFoto(root){root.querySelectorAll('img[data-img]').forEach(im=>{fileUrl(im.dataset.img).then(u=>im.src=u).catch(()=>{im.alt='Foto non disponibile'})})}
+function caricaFoto(root){root.querySelectorAll('img[data-img]').forEach(im=>{im.closest('.inf-img').classList.add('ld');fileUrl(im.dataset.img).then(u=>{im.src=u;im.closest('.inf-img').classList.remove('ld')}).catch(()=>{im.alt='Foto non disponibile'})})}
 window.infoSezione=it=>`<div class="pz-g inf-sec" data-infsec="${it[0]}"><h4>Foto e documenti</h4>${sezione(it)}</div>`;
 window.infoDopo=root=>{docs().then(()=>{root.querySelectorAll('[data-infsec]').forEach(x=>{const it=item(+x.dataset.infsec);if(it){x.innerHTML='<h4>Foto e documenti</h4>'+sezione(it);caricaFoto(x)}})})};
 function apriInfo(n){const it=item(n);if(!it)return;const [,code,desc,price,fam,um,max]=it,pk=packOf(it);
@@ -1367,7 +1376,8 @@ window.dispatchEvent(new Event('asx'));
 .pz-calc{margin:10px 0}.pz-g{border-top:2px solid var(--line);margin-top:12px;padding-top:8px}.pz-g h4{margin:0 0 6px;font-size:15px}
 .ib{width:34px;height:34px;min-height:0;border-radius:50%;border:2px solid var(--line);background:var(--bg);color:var(--mut);font:italic 700 17px Georgia,serif;padding:0;margin-right:6px;flex:none;vertical-align:middle}
 .ib.on{border-color:#2b6cb0;background:#2b6cb0;color:#fff}
-.inf-ft{display:flex;gap:8px;overflow-x:auto;margin:6px 0 10px}.inf-img{border:1px solid var(--line);border-radius:10px;padding:0;background:#fff;flex:none}.inf-img img{display:block;max-height:180px;max-width:260px;border-radius:9px;min-width:80px;min-height:60px}
+.inf-ft{display:flex;gap:8px;overflow-x:auto;margin:6px 0 10px}.inf-img{border:1px solid var(--line);border-radius:10px;padding:0;background:#fff;flex:none}.inf-img.ld{min-width:160px;min-height:120px;background:linear-gradient(90deg,var(--line) 25%,transparent 50%,var(--line) 75%);background-size:200% 100%;animation:sk 1.1s linear infinite}@keyframes sk{to{background-position:-200% 0}}
+.inf-img img{display:block;max-height:180px;max-width:260px;border-radius:9px;min-width:80px;min-height:60px}
 .inf-dl{list-style:none;margin:0;padding:0}.inf-dl li>button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;color:inherit;font:inherit}
 .inf-dl b{display:block;font-size:15px}.inf-dl small{color:var(--mut);font-size:12.5px}.inf-dl .go2{font-weight:700;color:#2b6cb0;white-space:nowrap}.inf-dl button.wait{opacity:.5}
 .acq-st{font-weight:800!important;justify-self:start;border-radius:6px;padding:1px 7px}.st-nd{background:#c4001a;color:#fff!important}.st-ok{background:#27834a;color:#fff!important}.st-or{background:var(--line);color:var(--ink)!important}
