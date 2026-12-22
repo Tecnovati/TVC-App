@@ -975,7 +975,7 @@ function agAdd(n){const s=$('agente');if([...s.options].some(o=>o.value===n))ret
 if(S.cli.agente)agAdd(S.cli.agente);
 FIELDS.forEach(f=>$(f).value=S.cli[f]||'');
 fetch('agente.json').then(r=>r.ok?r.json():null).then(a=>{if(!a||!Array.isArray(a.clienti))return;AG=a;
-  if(a.agente){const sp=document.createElement('p');sp.className='brand';sp.style.cssText='color:#fff;font-weight:700';sp.textContent='Agente: '+a.agente;document.querySelector('header .logo')?.after(sp);S.cli.agente=a.agente;agAdd(a.agente);$('agente').value=a.agente;$('agente').disabled=true;save()}
+  if(a.agente){const sp=document.createElement('p');sp.className='brand';sp.style.cssText='color:#fff;font-weight:700';sp.textContent='Agente: '+a.agente;document.querySelector('header .logo')?.after(sp);if(!a.tutti){S.cli.agente=a.agente;agAdd(a.agente);$('agente').value=a.agente;$('agente').disabled=true;save()}}
   renderSel();if(S.view==='cli')renderCli()}).catch(()=>{});
 let booted=false;
 let VEND=[],DB0=null,LAB0='';
@@ -1327,7 +1327,8 @@ setTimeout(()=>docs().then(()=>{try{if(S.view==='lis')renderItems()}catch(e){}})
 const nomeKey=s=>String(s||'').toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
 let MIONOME='';
 function agDefault(nome){MIONOME=nome||'';const k=nomeKey(nome);if(!k)return;S.allCli=false;
-  if(!(AG&&AG.agente&&!AG.tutti)){const opt=[...$('agente').options].find(o=>o.value&&nomeKey(o.value)===k);if(opt&&!S.cart.length){S.cli.agente=opt.value;$('agente').value=opt.value}}
+  // all'apertura l'agente è chi è entrato (si può cambiare); con articoli nel carrello resta quello scelto
+  if(!(AG&&AG.agente&&!AG.tutti)&&!S.cart.length){agAdd(nome);const opt=[...$('agente').options].find(o=>o.value&&nomeKey(o.value)===k);S.cli.agente=opt?opt.value:'';$('agente').value=S.cli.agente}
   save();try{renderCli()}catch(e){}}
 function setDB(d,label){d={...d,items:d.items.filter(it=>it[1]||it[3]!=null)}; // righe di nota del listino (senza codice né prezzo) non sono articoli
   DB0=d;LAB0=label;const inL=new Set(d.items.map(it=>String(it[1]||'').toUpperCase()).filter(Boolean));
@@ -1342,7 +1343,7 @@ function setDB(d,label){d={...d,items:d.items.filter(it=>it[1]||it[3]!=null)}; /
   S.cart=S.cart.filter(l=>byK.has(l.k)).map(l=>({...l,n:byK.get(l.k)[0]}));setCnt();
   $('ver').textContent=`${label} · ${d.items.length-VEND.length} articoli a listino${VEND.length?` + ${VEND.length} dal venduto`:''} · prezzi IVA esclusa`;
   if(window.TABX&&TABX.mode==='prz'&&window.PZX)setTimeout(()=>PZX.render(),0);
-  if(booted&&typeof shN!=='undefined'&&shN)closeSheet();renderChips();if(!booted){booted=true;if(!(window.google&&google.script))setTimeout(()=>agDefault('Carosati Roberto'),0);renderKw();setKind(S.kind||'ord');show(S.view==='nc'?'cli':(S.view||'cli'))}else show(S.view==='nc'?'nc':S.view);save()}
+  if(booted&&typeof shN!=='undefined'&&shN)closeSheet();renderChips();if(!booted){booted=true;if(!window.AS)setTimeout(()=>agDefault('Carosati Roberto'),0);renderKw();setKind(S.kind||'ord');show(S.view==='nc'?'cli':(S.view||'cli'))}else show(S.view==='nc'?'nc':S.view);save()}
 /* listino in diretta dal foglio Google (solo per chi ha Google Sheets collegato) */
 const SHEET='1gb9hPI5-GjdXBZ7qZfN_1ZnXYr6t6uKQku3RxUiJTWI',TABS=['1 - MISURA E TAGLIO','2 - MOLATURA, FORATURA e LUCID.','3 - LAVORAZIONI e TRATTAMENTI','4 - UV','5 - VETROCAMERA','6 - STRATIFICA e PELLICOLE','7 - ACCESSORI','8 - MACCHINARI','9 - MOVIMENTAZIONE'];
 const pnum=x=>{x=String(x||'').replace(/[^\d,.\-]/g,'');if(!x)return null;const v=parseFloat(x.replace(/\./g,'').replace(',','.'));return isNaN(v)?null:v};
