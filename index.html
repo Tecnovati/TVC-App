@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="it">
-<head><link rel="apple-touch-icon" href="icona-192.png"><link rel="icon" href="icona-192.png"><meta name="robots" content="noindex,nofollow"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#15181b"><meta name="apple-mobile-web-app-capable" content="yes">
+<head><meta name="robots" content="noindex,nofollow"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icona-192.png"><link rel="icon" href="icona-192.png"><meta name="theme-color" content="#15181b"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ordini agenti Tecnovati</title>
@@ -90,6 +90,8 @@ button{cursor:pointer}
     if(n==='venduto.json'){const d=await ready;return js(d.venduto)}
     if(n==='tabulati.json'){await ready;return js(await call('getTabulati',tok))}
     if(n==='giacenze.json'){await ready;return js(await call('getGiacenze',tok))}
+    if(n==='documenti.json'){await ready;return js(await call('getDocumenti',tok))}
+    if(/^doc\//.test(String(u))){await ready;const f=await call('getFile',tok,String(u).slice(4)),b=atob(f.b),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Response(new Blob([a],{type:f.m}))}
     if(n==='listino.pdf'){const b=atob(await call('getPdf',tok)),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Response(new Blob([a],{type:'application/pdf'}))}
     return of(u,...r)};
   document.addEventListener('DOMContentLoaded',()=>{boot();
@@ -649,7 +651,7 @@ function renderItems(){
     const [n,code,desc,price,,um,max]=it, q=inCart.get(n), ab=AB.get(code);
     return `<li class="it"><div><b>${hl(desc,words)}</b><div class="meta">${dispTag(code)}${code?`<span>${hl(code,words)}</span>`:''}${it.v?`<span class="fl-tag">fuori listino</span><span>${esc(it.v.f||'')}</span><span>venduto ${it.v.n} ${it.v.n>1?'volte':'volta'} · ultimo ${esc(it.v.d)}${it.v.p!=null?` a ${fmt(it.v.p)}${um?' / '+esc(um.toLowerCase()):''}`:''}</span>`:`<span>sconto max ${esc(max||'0')}%</span>${packOf(it)&&price!=null?`<span>${packOf(it).one} ${mqTxt(packOf(it).n)} ${packOf(it).u} = ${fmt(Math.round(price*packOf(it).n*100)/100)}</span>`:''}`}${ab?`<span class="ab">★ ordinato ${ab.n} ${ab.n>1?'volte':'volta'} · ultimo ${esc(ab.d)} · in media ${esc(String(Math.round(ab.q/ab.n*10)/10).replace('.',','))} ${esc((um||'').toLowerCase())}${ab.sc!=null?` · sconto abituale ${esc(String(ab.sc).replace('.',','))}%${ab.y?' ('+esc(ab.y)+')':''}`:''}</span>`:''}</div></div>
     <div class="side"><div class="pr">${price==null?'Su richiesta':packOf(it)?fmt(Math.round(price*packOf(it).n*100)/100):fmt(price)}${price!=null&&packOf(it)?`<small>al ${esc(packOf(it).one)} · ${fmt(price)}/${esc(String(um).toLowerCase())}</small>`:um?`<small>al ${esc(um)}</small>`:''}</div>
-    <button class="add${q?' in':''}" data-add="${n}" aria-label="Aggiungi ${esc(desc)}">${q?'✓ '+q:'+ Aggiungi'}</button></div></li>`}).join('')||'<li class="empty"><b>Nessun articolo trovato</b>Prova con un\'altra parola o un altro capitolo.</li>';
+    ${window.infoBtn?infoBtn(it):''}<button class="add${q?' in':''}" data-add="${n}" aria-label="Aggiungi ${esc(desc)}">${q?'✓ '+q:'+ Aggiungi'}</button></div></li>`}).join('')||'<li class="empty"><b>Nessun articolo trovato</b>Prova con un\'altra parola o un altro capitolo.</li>';
   $('more').hidden=list.length<=limit;
 }
 
@@ -1224,13 +1226,13 @@ function scheda(){const it=item(pzSel);if(!it){pzSel=null;return lista()}
       <div><small>Totale${q?' per '+q2(q)+' '+(pk?esc(q===1?pk.one:pk.many):u):''}</small><b>${fmt(c.tot)}</b>${pk?`<small>${q2((q||1)*pk.n)} ${esc(pk.u||u)}</small>`:''}</div>
       ${pv&&pv.eur!=null?`<div class="pvb"><small>Tua provvigione</small><b>${fmt(pv.eur)}</b><small>${String(pv.pct).replace('.',',')}%</small></div>`:''}</div>
       ${c.bad?`<p class="minw">⚠ ${esc(errTxt?errTxt(c):'Sconto oltre il massimo consentito')}</p>`:''}</div>`}
-  h+=giacBox(it)+`<button type="button" class="go tb-new" data-pzadd="${n}">+ Aggiungi all'ordine</button></div>`;
+  h+=giacBox(it)+(window.infoSezione?window.infoSezione(it):'')+`<button type="button" class="go tb-new" data-pzadd="${n}">+ Aggiungi all'ordine</button></div>`;
   return h}
 function render(){const v=$('v-prz');if(!v)return;if(!DB){v.innerHTML='<p class="hint">Carico il listino…</p>';return}
   v.innerHTML=`<h2 class="tb-h">Consultazione prezzi da listino TVC aggiornato</h2><p class="hint">${esc(DB.v||'')} · prezzi + IVA.</p>
   ${pzSel?'':`<input id="pz-q" type="search" placeholder="Codice o descrizione articolo" value="${esc(pzQ)}" autocomplete="off" style="margin:4px 0 10px">`}<div id="pz-out">${pzSel?scheda():lista()}</div>`}
-function rOut(){const o=$('pz-out');if(o)o.innerHTML=pzSel?scheda():lista()}
-window.PZX={render,load(){render();giacenze().then(()=>{if(TABX.mode==='prz')rOut()})}};
+function rOut(){const o=$('pz-out');if(o){o.innerHTML=pzSel?scheda():lista();if(pzSel&&window.infoDopo)infoDopo(o)}}
+window.PZX={render,apri(n){TABX.setMode('prz');pzSel=n;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})},load(){render();giacenze().then(()=>{if(TABX.mode==='prz')rOut()})}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.pz){pzSel=+d.pz;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})}
   else if(d.pzback){pzSel=null;render();const i=$('pz-q');if(i)i.focus()}
@@ -1239,6 +1241,49 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 let t=null;document.addEventListener('input',e=>{const x=e.target;
   if(x.id==='pz-q'){pzQ=x.value;clearTimeout(t);t=setTimeout(rOut,200)}
   if(x.id==='pz-sc'||x.id==='pz-qt'){if(x.id==='pz-sc')pzSc=x.value;else pzQt=x.value;clearTimeout(t);t=setTimeout(()=>{const id=x.id,p=x.selectionStart;rOut();const n=$(id);if(n){n.focus();try{n.setSelectionRange(p,p)}catch(z){}}},350)}});
+})();
+/* ---------- INFO PRODOTTO (tasto i): foto e documenti ---------- */
+(function(){
+let DOCS=null,docLoad=null;const URLS={};
+function docs(){if(DOCS)return Promise.resolve(DOCS);if(docLoad)return docLoad;
+  docLoad=fetch('documenti.json').then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{DOCS=d&&d.f?d:{f:{},k:{},p:[],off:true};return DOCS}).finally(()=>docLoad=null);return docLoad}
+function docsOf(code){if(!DOCS||!code)return[];const c=String(code).trim().toUpperCase(),ids=new Set(DOCS.k[c]||[]);
+  (DOCS.p||[]).forEach(([p,id])=>{if(c.startsWith(p))ids.add(id)});
+  return [...ids].filter(id=>DOCS.f[id]).map(id=>({id,tipo:DOCS.f[id][0],tit:DOCS.f[id][1],m:DOCS.f[id][2],sz:DOCS.f[id][3]}))}
+window.infoBtn=it=>`<button type="button" class="ib${docsOf(it[1]).length?' on':''}" data-info="${it[0]}" aria-label="Informazioni e documenti di ${esc(it[2]||'')}" title="Informazioni e documenti">i</button>`;
+function fileUrl(id){if(URLS[id])return Promise.resolve(URLS[id]);
+  return fetch('doc/'+id).then(r=>{if(!r.ok)throw new Error('Documento non disponibile');return r.blob()}).then(b=>URLS[id]=URL.createObjectURL(b))}
+const ORD=['Foto','Scheda tecnica','Scheda di sicurezza','Certificazione','Manuale','Documentazione'];
+function sezione(it){const L=docsOf(it[1]);
+  if(DOCS&&DOCS.off)return'<p class="hint">Foto e documenti si vedono nell\'app online.</p>';
+  if(!DOCS)return'<p class="hint">Carico i documenti…</p>';
+  if(!L.length)return'<p class="hint">Per questo articolo non sono ancora caricati foto o documenti.</p>';
+  const foto=L.filter(d=>d.tipo==='Foto'),altri=L.filter(d=>d.tipo!=='Foto').sort((a,b)=>ORD.indexOf(a.tipo)-ORD.indexOf(b.tipo));
+  return (foto.length?`<div class="inf-ft">${foto.map(d=>`<button type="button" data-doc="${d.id}" class="inf-img" aria-label="Apri la foto"><img data-img="${d.id}" alt="${esc(d.tit)}"></button>`).join('')}</div>`:'')+
+    (altri.length?`<ul class="inf-dl">${altri.map(d=>`<li><button type="button" data-doc="${d.id}"><span><b>${esc(d.tipo)}</b><small>${esc(d.tit)}${d.sz?' · '+(d.sz>1048576?(d.sz/1048576).toLocaleString('it-IT',{maximumFractionDigits:1})+' MB':Math.ceil(d.sz/1024)+' KB'):''}</small></span><span class="go2">Apri ›</span></button></li>`).join('')}</ul>`:'')}
+function caricaFoto(root){root.querySelectorAll('img[data-img]').forEach(im=>{fileUrl(im.dataset.img).then(u=>im.src=u).catch(()=>{im.alt='Foto non disponibile'})})}
+window.infoSezione=it=>`<div class="pz-g inf-sec" data-infsec="${it[0]}"><h4>Foto e documenti</h4>${sezione(it)}</div>`;
+window.infoDopo=root=>{docs().then(()=>{root.querySelectorAll('[data-infsec]').forEach(x=>{const it=item(+x.dataset.infsec);if(it){x.innerHTML='<h4>Foto e documenti</h4>'+sezione(it);caricaFoto(x)}})})};
+function apriInfo(n){const it=item(n);if(!it)return;const [,code,desc,price,fam,um,max]=it,pk=packOf(it);
+  const d=document.createElement('div');d.className='sheet';d.id='infsheet';
+  d.innerHTML=`<div class="sh" role="dialog" aria-modal="true" aria-label="Informazioni prodotto"><h3 style="margin:0 0 2px">${esc(desc)}</h3><p class="hint" style="margin:0 0 8px">${esc(code||'')}${fam==='V'?' · fuori listino':''}</p>
+    <div class="pz-k"><div><small>Listino</small><b>${price==null?'su richiesta':fmt(pk?Math.round(price*pk.n*100)/100:price)}</b><small>${price==null?'':pk?'al '+esc(pk.one)+' · '+fmt(price)+'/'+esc(String(um).toLowerCase()):'al '+esc(String(um||'pz').toLowerCase())}</small></div>
+    <div><small>Sconto massimo</small><b>${parts(max).length&&parts(max)[0]?esc(String(max).replace(/\s/g,''))+'%':'—'}</b></div></div>
+    ${dispTag(code,true)}${window.infoSezione(it)}
+    <div class="btns" style="display:flex;gap:8px;margin-top:12px"><button class="go" data-infprz="${n}">Calcola prezzo</button><button class="sec" id="inf-x">Chiudi</button></div></div>`;
+  document.body.append(d);window.infoDopo(d)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');
+  if(e.target.id==='infsheet'){e.target.remove();return}
+  if(!b)return;const d=b.dataset;
+  if(d.info){e.preventDefault();e.stopPropagation();apriInfo(+d.info);return}
+  if(b.id==='inf-x'){$('infsheet').remove();return}
+  if(d.infprz){$('infsheet').remove();PZX.apri(+d.infprz);return}
+  if(d.doc){const id=d.doc,old=b.innerHTML;if(DOCS&&DOCS.off)return;b.disabled=true;b.classList.add('wait');
+    fileUrl(id).then(u=>{const f=DOCS.f[id]||[],a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';
+      if(!/^image\/|pdf/.test(f[2]||''))a.download=(f[1]||'documento');document.body.append(a);a.click();a.remove()})
+      .catch(er=>toast(String(er.message||er))).finally(()=>{b.disabled=false;b.classList.remove('wait')})}},true);
+window.addEventListener('asx',()=>docs().then(()=>{try{if(S.view==='lis')renderItems()}catch(e){}}));
+setTimeout(()=>docs().then(()=>{try{if(S.view==='lis')renderItems()}catch(e){}}),1500);
 })();
 
 const nomeKey=s=>String(s||'').toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
@@ -1320,6 +1365,11 @@ window.dispatchEvent(new Event('asx'));
 .pz-k>div{border:2px solid var(--line);border-radius:12px;padding:8px 10px;display:grid;gap:2px;min-width:0}.pz-k small{font-size:12px;color:var(--mut);font-weight:600}.pz-k b{font-size:18px}
 .pz-k b.ok{color:#27834a}.pz-k b.no{color:#c4001a}.pz-res>div:first-child{border-color:var(--ink)}.pz-k .pvb{border-color:#27834a}
 .pz-calc{margin:10px 0}.pz-g{border-top:2px solid var(--line);margin-top:12px;padding-top:8px}.pz-g h4{margin:0 0 6px;font-size:15px}
+.ib{width:34px;height:34px;min-height:0;border-radius:50%;border:2px solid var(--line);background:var(--bg);color:var(--mut);font:italic 700 17px Georgia,serif;padding:0;margin-right:6px;flex:none;vertical-align:middle}
+.ib.on{border-color:#2b6cb0;background:#2b6cb0;color:#fff}
+.inf-ft{display:flex;gap:8px;overflow-x:auto;margin:6px 0 10px}.inf-img{border:1px solid var(--line);border-radius:10px;padding:0;background:#fff;flex:none}.inf-img img{display:block;max-height:180px;max-width:260px;border-radius:9px;min-width:80px;min-height:60px}
+.inf-dl{list-style:none;margin:0;padding:0}.inf-dl li>button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;color:inherit;font:inherit}
+.inf-dl b{display:block;font-size:15px}.inf-dl small{color:var(--mut);font-size:12.5px}.inf-dl .go2{font-weight:700;color:#2b6cb0;white-space:nowrap}.inf-dl button.wait{opacity:.5}
 .acq-st{font-weight:800!important;justify-self:start;border-radius:6px;padding:1px 7px}.st-nd{background:#c4001a;color:#fff!important}.st-ok{background:#27834a;color:#fff!important}.st-or{background:var(--line);color:var(--ink)!important}
 .kind{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));border-radius:22px;max-width:620px}.kind button{line-height:1.15;padding:8px 10px}.kind button[hidden]{display:none}
 </style>
