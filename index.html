@@ -380,7 +380,7 @@ pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;bac
 <section class="view" id="v-tab" hidden></section>
 <section class="view" id="v-acq" hidden></section>
 <section class="view" id="v-cli">
-  <div class="agbox"><label for="agente" class="slab">Agente</label><select id="agente" name="agente"><option value="">Scegli…</option><option>Carosati Roberto</option><option>Pasqualetti Mauro</option><option>Torricelli Daniele</option><option>De Cecco Fabio</option><option>Rolando Fabrizio</option><option>Paolucci Massimo</option><option>Resmini Lorenzo</option><option>Pompei Paolo</option><option>Mauriello Antonio</option><option>Fagiani Deborah</option><option>Esposito Luigi</option><option>Netti Raffaele</option><option>Occhinegro Egidio</option><option>Ghizzani Leonardo</option></select><p class="meta" id="ag-note" style="margin:6px 0 0"></p></div>
+  <div class="agbox"><label for="agente" class="slab">Agente</label><select id="agente" name="agente"><option value="">Scegli…</option><option>Carosati Roberto</option><option>De Cecco Fabio</option><option>Esposito Luigi</option><option>Fagiani Deborah</option><option>Ghizzani Leonardo</option><option>Mauriello Antonio</option><option>Netti Raffaele</option><option>Occhinegro Egidio</option><option>Paolucci Massimo</option><option>Pasqualetti Mauro</option><option>Pompei Paolo</option><option>Resmini Lorenzo</option><option>Rolando Fabrizio</option><option>Torricelli Daniele</option></select><p class="meta" id="ag-note" style="margin:6px 0 0"></p></div>
   <div id="selc"></div>
   <div id="cli-has">
     <label for="cq" class="slab">Cerca tra i tuoi clienti</label>
@@ -947,10 +947,11 @@ document.addEventListener('input',e=>{const t=e.target;
 });
 $('f').addEventListener('submit',e=>e.preventDefault());
 
-if(S.cli.agente&&![...$('agente').options].some(o=>o.value===S.cli.agente)){const o=document.createElement('option');o.textContent=S.cli.agente;$('agente').append(o)}
+function agAdd(n){const s=$('agente');if([...s.options].some(o=>o.value===n))return;const o=document.createElement('option');o.textContent=n;const dopo=[...s.options].find(x=>x.value&&x.value.localeCompare(n,'it')>0);s.insertBefore(o,dopo||null)}
+if(S.cli.agente)agAdd(S.cli.agente);
 FIELDS.forEach(f=>$(f).value=S.cli[f]||'');
 fetch('agente.json').then(r=>r.ok?r.json():null).then(a=>{if(!a||!Array.isArray(a.clienti))return;AG=a;
-  if(a.agente){const sp=document.createElement('p');sp.className='brand';sp.style.cssText='color:#fff;font-weight:700';sp.textContent='Agente: '+a.agente;document.querySelector('header .logo')?.after(sp);S.cli.agente=a.agente;if(![...$('agente').options].some(o=>o.value===a.agente)){const o=document.createElement('option');o.textContent=a.agente;$('agente').append(o)}$('agente').value=a.agente;$('agente').disabled=true;save()}
+  if(a.agente){const sp=document.createElement('p');sp.className='brand';sp.style.cssText='color:#fff;font-weight:700';sp.textContent='Agente: '+a.agente;document.querySelector('header .logo')?.after(sp);S.cli.agente=a.agente;agAdd(a.agente);$('agente').value=a.agente;$('agente').disabled=true;save()}
   renderSel();if(S.view==='cli')renderCli()}).catch(()=>{});
 let booted=false;
 let VEND=[],DB0=null,LAB0='';
