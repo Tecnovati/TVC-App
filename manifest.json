@@ -1,0 +1,21 @@
+{
+ "name": "App Agenti Tecnovati Com",
+ "short_name": "Tecnovati",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#15181b",
+ "theme_color": "#15181b",
+ "icons": [
+  {
+   "src": "icona-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icona-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
