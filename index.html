@@ -671,11 +671,12 @@ function renderItems(){
   $('qx').hidden=!$('q').value;
   $('found').innerHTML=(simNote?'<div class="sim">Nessun articolo contiene tutte le parole: ecco quelli che ne contengono alcune.</div>':'')+esc(list.length+(list.length===1?' articolo':' articoli'));
   const inCart=new Map(S.cart.map(l=>[l.n,l.q])),AB=abitMap();
+  const PZM=window.TABX&&TABX.mode==='prz';
   $('items').innerHTML=list.slice(0,limit).map(it=>{
     const [n,code,desc,price,,um,max]=it, q=inCart.get(n), ab=AB.get(code);
-    return `<li class="it"><div><b>${hl(desc,words)}</b><div class="meta">${dispTag(code)}${code?`<span>${hl(code,words)}</span>`:''}${it.v?`<span class="fl-tag">fuori listino</span><span>${esc(it.v.f||'')}</span><span>venduto ${it.v.n} ${it.v.n>1?'volte':'volta'} · ultimo ${esc(it.v.d)}${it.v.p!=null?` a ${fmt(it.v.p)}${um?' / '+esc(um.toLowerCase()):''}`:''}</span>`:`<span>sconto max ${esc(max||'0')}%</span>${packOf(it)&&price!=null?`<span>${packOf(it).one} ${mqTxt(packOf(it).n)} ${packOf(it).u} = ${fmt(Math.round(price*packOf(it).n*100)/100)}</span>`:''}`}${ab?`<span class="ab">★ ordinato ${ab.n} ${ab.n>1?'volte':'volta'} · ultimo ${esc(ab.d)} · in media ${esc(String(Math.round(ab.q/ab.n*10)/10).replace('.',','))} ${esc((um||'').toLowerCase())}${ab.sc!=null?` · sconto abituale ${esc(String(ab.sc).replace('.',','))}%${ab.y?' ('+esc(ab.y)+')':''}`:''}</span>`:''}</div></div>
+    return `<li class="it"><div><b>${hl(desc,words)}</b><div class="meta">${window.giacTagPz?giacTagPz(code):dispTag(code)}${code?`<span>${hl(code,words)}</span>`:''}${it.v?`<span class="fl-tag">fuori listino</span><span>${esc(it.v.f||'')}</span><span>venduto ${it.v.n} ${it.v.n>1?'volte':'volta'} · ultimo ${esc(it.v.d)}${it.v.p!=null?` a ${fmt(it.v.p)}${um?' / '+esc(um.toLowerCase()):''}`:''}</span>`:`<span>sconto max ${esc(max||'0')}%</span>${packOf(it)&&price!=null?`<span>${packOf(it).one} ${mqTxt(packOf(it).n)} ${packOf(it).u} = ${fmt(Math.round(price*packOf(it).n*100)/100)}</span>`:''}`}${ab?`<span class="ab">★ ordinato ${ab.n} ${ab.n>1?'volte':'volta'} · ultimo ${esc(ab.d)} · in media ${esc(String(Math.round(ab.q/ab.n*10)/10).replace('.',','))} ${esc((um||'').toLowerCase())}${ab.sc!=null?` · sconto abituale ${esc(String(ab.sc).replace('.',','))}%${ab.y?' ('+esc(ab.y)+')':''}`:''}</span>`:''}</div></div>
     <div class="side"><div class="pr">${price==null?'Su richiesta':packOf(it)?fmt(Math.round(price*packOf(it).n*100)/100):fmt(price)}${price!=null&&packOf(it)?`<small>al ${esc(packOf(it).one)} · ${fmt(price)}/${esc(String(um).toLowerCase())}</small>`:um?`<small>al ${esc(um)}</small>`:''}</div>
-    ${window.infoBtn?infoBtn(it):''}<button class="add${q?' in':''}" data-add="${n}" aria-label="Aggiungi ${esc(desc)}">${q?'✓ '+q:'+ Aggiungi'}</button></div></li>`}).join('')||'<li class="empty"><b>Nessun articolo trovato</b>Prova con un\'altra parola o un altro capitolo.</li>';
+    ${window.infoBtn?infoBtn(it):''}${PZM?`<button class="add pzb" data-pz="${n}" aria-label="Calcola prezzo di ${esc(desc)}">Calcola</button>`:`<button class="add${q?' in':''}" data-add="${n}" aria-label="Aggiungi ${esc(desc)}">${q?'✓ '+q:'+ Aggiungi'}</button>`}</div></li>`}).join('')||'<li class="empty"><b>Nessun articolo trovato</b>Prova con un\'altra parola o un altro capitolo.</li>';
   $('more').hidden=list.length<=limit;
   if(window.prefetchFoto)setTimeout(()=>prefetchFoto(list.slice(0,limit).map(it=>it[1])),400);
 }
@@ -1161,7 +1162,7 @@ function acqSave(){const g=id=>$(id).value.trim(),x={id:acqEdit.id||'',cod:g('aq
 function setDisp(L){for(const k in DISP)delete DISP[k];L.forEach(x=>{if(x.stato==='Non disponibile'&&x.cod)DISP[x.cod.trim().toUpperCase()]={s:x.stato,p:x.prev}})}
 
 /* ---------- modalità ---------- */
-function setMode(m){MODE=m;try{sessionStorage.setItem('tvc-mode',m)}catch(e){}const app=m==='app';document.querySelector('nav').hidden=!app;$('cbar')&&($('cbar').hidden=true);
+function setMode(m){MODE=m;if(window.PZX&&PZX.restore)PZX.restore();try{sessionStorage.setItem('tvc-mode',m)}catch(e){}const app=m==='app';document.querySelector('nav').hidden=!app;$('cbar')&&($('cbar').hidden=true);
   $('k-tab').setAttribute('aria-pressed',m==='tab');$('k-prz').setAttribute('aria-pressed',m==='prz');$('v-prz').hidden=m!=='prz';$('k-stat').setAttribute('aria-pressed',m==='stat');$('k-acq').setAttribute('aria-pressed',m==='acq');
   if(!app){$('k-ord').setAttribute('aria-pressed',false);$('k-prev').setAttribute('aria-pressed',false)}
   for(const x of ['lis','ord','cli','nc','inv'])$('v-'+x).hidden=!app||x!==S.view;
@@ -1258,14 +1259,23 @@ function scheda(){const it=item(pzSel);if(!it){pzSel=null;return lista()}
       ${c.bad?`<p class="minw">⚠ ${esc(errTxt?errTxt(c):'Sconto oltre il massimo consentito')}</p>`:''}</div>`}
   h+=giacBox(it)+(window.infoSezione?window.infoSezione(it):'')+`<button type="button" class="go tb-new" data-pzadd="${n}">+ Aggiungi all'ordine</button></div>`;
   return h}
-function render(){const v=$('v-prz');if(!v)return;if(!DB){v.innerHTML='<p class="hint">Carico il listino…</p>';return}
-  v.innerHTML=`<h2 class="tb-h">Consultazione prezzi da listino TVC aggiornato</h2><p class="hint">${esc(DB.v||'')} · prezzi + IVA.</p>
-  ${pzSel?'':`<input id="pz-q" type="search" placeholder="Codice o descrizione articolo" value="${esc(pzQ)}" autocomplete="off" style="margin:4px 0 10px">`}<div id="pz-out">${pzSel?scheda():lista()}</div>`}
-function rOut(){const o=$('pz-out');if(o){o.innerHTML=pzSel?scheda():lista();if(pzSel&&window.infoDopo)infoDopo(o)}}
-window.PZX={render,apri(n){TABX.setMode('prz');pzSel=n;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})},load(){render();giacenze().then(()=>{if(TABX.mode==='prz')rOut()})}};
+// l'elenco dei prezzi è lo stesso catalogo di Ordine/Preventivo (ricerca, parole frequenti, capitoli, tasto i):
+// la sezione del catalogo viene spostata qui finché si è in Prezzi, e rimessa al suo posto quando si esce
+let LIS=null,LISP=null,LISN=null;
+function restore(){const L=LIS||$('v-lis');if(!L||!LISP||L.parentNode===LISP)return;LISP.insertBefore(L,LISN);
+  L.hidden=!(TABX.mode==='app'&&S.view==='lis');const h=$('clihint');if(h)h.style.display=''}
+function render(){const v=$('v-prz');if(!v)return;restore();if(!DB){v.innerHTML='<p class="hint">Carico il listino…</p>';return}
+  const head=`<h2 class="tb-h">Consultazione prezzi da listino TVC aggiornato</h2><p class="hint">${esc(DB.v||'')} · prezzi + IVA. Tocca <b>Calcola</b> per sconto, netto e disponibilità, <b>i</b> per foto e documenti.</p>`;
+  if(pzSel){v.innerHTML=head+`<div id="pz-out">${scheda()}</div>`;return}
+  v.innerHTML=head+'<div id="pz-host"></div>';
+  const L=LIS||(LIS=$('v-lis'));if(!LISP){LISP=L.parentNode;LISN=L.nextSibling}
+  $('pz-host').append(L);L.hidden=false;const h=$('clihint');if(h)h.style.display='none';renderItems()}
+function rOut(){if(!pzSel){if(TABX.mode==='prz')renderItems();return}const o=$('pz-out');if(o){o.innerHTML=scheda();if(window.infoDopo)infoDopo(o)}}
+window.giacTagPz=giacTag;
+window.PZX={render,restore,apri(n){TABX.setMode('prz');pzSel=n;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})},load(){render();giacenze().then(()=>{if(TABX.mode==='prz')rOut()})}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.pz){pzSel=+d.pz;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})}
-  else if(d.pzback){pzSel=null;render();const i=$('pz-q');if(i)i.focus()}
+  else if(d.pzback){pzSel=null;render();const i=$('q');if(i)i.focus()}
   else if(d.pzsc!==undefined){pzSc=d.pzsc==='0'?'':d.pzsc;rOut()}
   else if(d.pzadd){const n=+d.pzadd;TABX.setMode('app');show('lis');setTimeout(()=>openSheet(n),50)}});
 let t=null;document.addEventListener('input',e=>{const x=e.target;
