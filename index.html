@@ -115,6 +115,7 @@ button{cursor:pointer}
     if(n==='venduto.json'){const d=await ready;return js(d.venduto)}
     if(n==='tabulati.json'){await ready;return js(await call('getTabulati',tok))}
     if(n==='giacenze.json'){await ready;return js(await call('getGiacenze',tok))}
+    if(n==='costi.json'){await ready;return js(await call('getCosti',tok))}
     if(n==='documenti.json'){await ready;return js(await call('getDocumenti',tok))}
     if(/^doc\//.test(String(u))){await ready;const f=await call('getFile',tok,String(u).slice(4)),b=atob(f.b),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Response(new Blob([a],{type:f.m}))}
     if(n==='listino.pdf'){const b=atob(await call('getPdf',tok)),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Response(new Blob([a],{type:'application/pdf'}))}
@@ -229,6 +230,7 @@ nav button i{background:var(--sc);color:var(--st)}nav button[aria-current=true] 
     <button id="k-prz" aria-pressed="false">Prezzi</button>
     <button id="k-tab" aria-pressed="false">Tabulati</button>
     <button id="k-stat" aria-pressed="false" hidden>Statistiche</button>
+    <button id="k-mar" aria-pressed="false" hidden>Margini</button>
     <button id="k-acq" aria-pressed="false" hidden>Acquisti</button>
   </div>
   <button type="button" id="pdf" class="pdfb" aria-label="Scarica il listino PDF"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fluo"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><span class="fluo">LISTINO Pdf</span><small>aggiornato al 14/12/2026</small></button>
@@ -1021,7 +1023,7 @@ function load(){if(T)return Promise.resolve(T);if(loading)return loading;
   loading=fetch('tabulati.json').then(r=>{if(!r.ok)throw new Error('tabulati non disponibili');return r.json()}).then(d=>{T=d;T.ordini=T.ordini||[];T.cp=T.cp||[];T.cz=T.cz||[];return T}).finally(()=>loading=null);return loading}
 
 function rows(){const [a,b]=range(),cq=norm(TB.cli).trim(),aw=norm(TB.art).split(/\s+/).filter(Boolean),u=USR();
-  const mio=norm(T.mio||u.nome),solo=(T.ruolo==='tutti'&&!TB.tutti)?mio:'';
+  const mio=norm(T.mio||u.nome),solo=(T.ruolo==='tutti'&&!TB.tutti&&MODE!=='mar')?mio:'';
   const agOk=g=>{const n=norm(T.g[g]);return(!TB.ag||T.g[g]===TB.ag)&&(!solo||n===solo)};
   const cOk=T.c.map((c,i)=>!cq||c===TB.cli.trim()||norm(T.cn[i]).includes(cq));
   const aOk=T.a.map((c,i)=>!aw.length||aw.every(w=>norm(c).includes(w)||norm(T.ad[i]).includes(w)));
@@ -1030,21 +1032,21 @@ function rows(){const [a,b]=range(),cq=norm(TB.cli).trim(),aw=norm(TB.art).split
 
 function render(){const v=$('v-tab');if(!T){v.innerHTML='<p class="hint">Carico i tabulati…</p>';return}
   const u=USR(),multiAg=T.g.length>1,isTutti=T.ruolo==='tutti';
-  const ST=MODE==='stat';
-  let h=`<h2 class="tb-h">${ST?'Statistiche':'Tabulati'}</h2><p class="hint">Venduto dal gestionale aggiornato al <b>${esc(T.v)}</b>${T.ruolo==='agente'?' · solo i tuoi clienti':''}.</p>
-  ${ST?'':`<div class="chips" role="group" aria-label="Tabulato">${REPS.map(([k,l])=>`<button data-tbrep="${k}" aria-pressed="${TB.rep===k}">${l}</button>`).join('')}</div>`}
+  const ST=MODE==='stat',MR=MODE==='mar';
+  let h=`<h2 class="tb-h">${MR?'Margini e rotazione':ST?'Statistiche':'Tabulati'}</h2><p class="hint">Venduto dal gestionale aggiornato al <b>${esc(T.v)}</b>${MR&&CO&&CO.v?` · costi d'acquisto aggiornati al <b>${esc(CO.v)}</b>`:''}${T.ruolo==='agente'?' · solo i tuoi clienti':''}.</p>${MR?visChips():''}
+  ${ST||MR?'':`<div class="chips" role="group" aria-label="Tabulato">${REPS.map(([k,l])=>`<button data-tbrep="${k}" aria-pressed="${TB.rep===k}">${l}</button>`).join('')}</div>`}
   <div class="tb-f">
    <div class="chips" role="group" aria-label="Periodo">${PERS.map(([k,l])=>`<button data-tbper="${k}" aria-pressed="${TB.per===k}">${l}</button>`).join('')}</div>
    ${TB.per==='prec'?`<p class="hint" style="margin:0">Dal <b>${dIt(range()[0])}</b> al <b>${dIt(range()[1])}</b>, stesso periodo dell'anno scorso</p>`:TB.per!=='per'?`<p class="hint" style="margin:0">Dal <b>${dIt(range()[0])}</b> a oggi (${dIt(range()[1])})</p>`:''}
    ${TB.per==='per'?`<div class="tb-dd"><label>Dal<input type="date" id="tb-dal" value="${esc(TB.dal)}"></label><label>Al<input type="date" id="tb-al" value="${esc(TB.al)}"></label></div>`:''}
    <div class="tb-dd"><label>Cliente<input id="tb-cli" list="tb-cl" placeholder="Nome o codice" value="${esc(TB.cli)}" autocomplete="off"></label>
    <label>Prodotto<input id="tb-art" placeholder="Codice o descrizione" value="${esc(TB.art)}" autocomplete="off"></label></div>
-   ${(multiAg&&!isTutti)||isTutti&&TB.tutti?`<label class="tb-ag">Agente<select id="tb-ag"><option value="">Tutti gli agenti</option>${[...T.g].sort().map(g=>`<option${g===TB.ag?' selected':''}>${esc(g)}</option>`).join('')}</select></label>`:''}
-   ${isTutti?`<label class="tb-tt"><input type="checkbox" id="tb-tutti"${TB.tutti?' checked':''}> Mostra anche il venduto degli altri agenti</label>`:''}
+   ${(multiAg&&!isTutti)||isTutti&&(TB.tutti||MR)?`<label class="tb-ag">Agente<select id="tb-ag"><option value="">Tutti gli agenti</option>${[...T.g].sort().map(g=>`<option${g===TB.ag?' selected':''}>${esc(g)}</option>`).join('')}</select></label>`:''}
+   ${isTutti&&!MR?`<label class="tb-tt"><input type="checkbox" id="tb-tutti"${TB.tutti?' checked':''}> Mostra anche il venduto degli altri agenti</label>`:''}
    ${TB.area?`<p class="tb-area">Zona: <b>${esc(TB.area.l)}</b> <button type="button" data-tbarea="" aria-label="Togli il filtro zona">✕</button></p>`:''}
    ${TB.cli||TB.art||TB.ag||TB.area||TB.per!=='3m'?'<button type="button" class="tb-reset" data-tbreset="1">Azzera filtri</button>':''}
   </div><datalist id="tb-cl">${T.cn.map((n,i)=>`<option value="${esc(n)}">${esc(T.c[i])}</option>`).join('')}</datalist>`;
-  h+=ST?stat():TB.rep==='ord'?ordini():tabella();
+  h+=MR?margini():ST?stat():TB.rep==='ord'?ordini():tabella();
   v.innerHTML=h}
 
 function tabella(){const R=rows(),rep=TB.rep,g=TB.grp,u=USR(),mio=norm(T.mio||u.nome);
@@ -1083,6 +1085,78 @@ const REG={AG:'Sicilia',AL:'Piemonte',AN:'Marche',AO:"Valle d'Aosta",AP:'Marche'
 const regione=p=>REG[p]||(p?'Altro':'Non indicata');
 const PAL=['#27834a','#c4001a','#2b6cb0','#d98a00','#7b3fa0','#0f8b8d','#8a6d3b'];
 const kfmt=n=>{const a=Math.abs(n);return a>=1e6?(n/1e6).toLocaleString('it-IT',{maximumFractionDigits:1})+' M':a>=1e3?Math.round(n/1e3).toLocaleString('it-IT')+' k':Math.round(n).toLocaleString('it-IT')};
+/* ---------- MARGINI e ROTAZIONE (solo direzione e chi vede gli acquisti; i costi li manda il server solo a loro) ---------- */
+let CO=null,coLoad=null,PV=null,CU=null;const MV={vis:'art',ord:'eur'};
+function loadCosti(){if(CO)return Promise.resolve(CO);if(coLoad)return coLoad;
+  coLoad=fetch('costi.json').then(r=>{if(!r.ok)throw new Error('costi non disponibili');return r.json()}).then(d=>{CO=d||{k:{}};CU=null;return CO}).finally(()=>coLoad=null);return coLoad}
+// prezzo medio di vendita di ogni articolo su tutto lo storico: serve a scartare i costi in un'unità di misura diversa (es. scatole invece di pezzi)
+function cuArr(){if(CU)return CU;const q=new Float64Array(T.a.length),t=new Float64Array(T.a.length);for(const r of T.r){q[r[2]]+=r[3];t[r[2]]+=r[4]}
+  PV=T.a.map((c,i)=>q[i]>0&&t[i]>0?t[i]/q[i]:null);
+  CU=T.a.map((c,i)=>{const x=CO.k[String(c).trim().toUpperCase()];if(!x||!(x[0]>0))return null;const p=PV[i];return{c:x[0],bad:!!(p&&(x[0]/p>3||x[0]/p<0.05))}});return CU}
+const pc=x=>x==null||!isFinite(x)?'—':(x*100).toLocaleString('it-IT',{maximumFractionDigits:1})+'%';
+const mCls=p=>p==null?'':p<0?'neg':p<0.15?'low':p<0.3?'mid':'ok';
+function visChips(){const VIS=[['art','Prodotti'],['cli','Clienti'],['ag','Agenti'],['chk','Da controllare'],['rot','Rotazione']].filter(([k])=>k!=='ag'||T.g.length>1);
+  return `<div class="chips" role="group" aria-label="Vista" style="margin:4px 0 10px">${VIS.map(([k,l])=>`<button data-mrvis="${k}" aria-pressed="${MV.vis===k}">${l}</button>`).join('')}</div>`}
+function margini(){
+  if(!CO)return'<p class="hint">Carico i costi d\'acquisto…</p>';
+  if(!Object.keys(CO.k||{}).length)return'<p class="hint">I costi d\'acquisto non sono ancora stati importati: arriveranno con la prossima importazione dalla posta (il «Prospetto degli acquisti per articolo» del gestionale).</p>';
+  if(!PV)cuArr();const VIS=[['art','Prodotti'],['cli','Clienti'],['ag','Agenti'],['chk','Da controllare'],['rot','Rotazione']].filter(([k])=>k!=='ag'||T.g.length>1);
+  let h='';
+  if(MV.vis==='rot')return h+rotazione();
+  const R=rows(),cu=cuArr();let F=0,FC=0,C=0;const byM={},G=new Map();
+  const kf=MV.vis==='cli'?r=>r[1]:MV.vis==='ag'?r=>r[5]:r=>r[2];
+  for(const r of R){const x=cu[r[2]],ok=x&&!x.bad,k=kf(r),m=Math.floor(r[0]/100);F+=r[4];
+    let e=G.get(k);if(!e){e={k,f:0,fc:0,c:0,q:0};G.set(k,e)}e.f+=r[4];e.q+=r[3];
+    if(ok){FC+=r[4];C+=r[3]*x.c;e.fc+=r[4];e.c+=r[3]*x.c;const b=byM[m]=byM[m]||{f:0,c:0};b.f+=r[4];b.c+=r[3]*x.c}}
+  if(!R.length)return h+'<p class="hint">Nessun dato con questi filtri.</p>';
+  const MG=FC-C,MP=FC?MG/FC:null;
+  h+=`<div class="tb-sum mr-sum"><div><small>Fatturato</small><b>${fmt(F)}</b></div><div><small>Costo stimato</small><b>${fmt(C)}</b></div><div class="mr-${mCls(MP)}"><small>Margine</small><b>${fmt(MG)}</b><small>${pc(MP)}</small></div></div>
+  <p class="hint">Costo = quantità venduta × costo medio d'acquisto dell'articolo (dal gestionale, acquisti 2018–oggi). Il margine è calcolato sul ${pc(F?FC/F:0)} del fatturato: il resto riguarda articoli senza acquisti registrati o con un costo da verificare (vedi «Da controllare»).</p>`;
+  if(MV.vis==='chk')return h+controlli(R,cu);
+  const M=mesiDi(R);if(M.length>1){const val={};M.forEach(m=>{const b=byM[m];val[m]=b?Math.max(0,b.f-b.c):0});
+    h+=`<section class="st"><h3>Margine per mese</h3>${barreV(M,val)}<p class="hint" style="margin:6px 0 0">Margine %: ${M.map(m=>{const b=byM[m];return`${mIt(m*100+1)} <b>${pc(b&&b.f?(b.f-b.c)/b.f:null)}</b>`}).join(' · ')}</p></section>`}
+  const ORD=[['eur','Margine €'],['pct','Margine % più alto'],['low','Margine % più basso'],['fat','Fatturato']];
+  h+=`<div class="tb-g"><span>Ordina per</span>${ORD.map(([k,l])=>`<button data-mrord="${k}" aria-pressed="${MV.ord===k}">${l}</button>`).join('')}</div>`;
+  let L=[...G.values()].filter(e=>e.fc>0).map(e=>Object.assign(e,{m:e.fc-e.c,p:(e.fc-e.c)/e.fc}));
+  const soglia=MV.vis==='art'?300:1000;
+  if(MV.ord==='pct')L=L.filter(e=>e.fc>=soglia).sort((a,b)=>b.p-a.p);else if(MV.ord==='low')L=L.filter(e=>e.fc>=soglia).sort((a,b)=>a.p-b.p);
+  else if(MV.ord==='fat')L.sort((a,b)=>b.f-a.f);else L.sort((a,b)=>b.m-a.m);
+  if(MV.ord==='pct'||MV.ord==='low')h+=`<p class="hint">Solo ${MV.vis==='art'?'prodotti':MV.vis==='cli'?'clienti':'agenti'} con almeno ${fmt(soglia)} di fatturato nel periodo, per non falsare la classifica.</p>`;
+  if(!L.length)return h+'<p class="hint">Nessun dato con questi filtri.</p>';
+  h+=`<ul class="tb-l">${L.slice(0,TB.lim).map(e=>{let lab,sub,dr;
+    if(MV.vis==='cli'){lab=T.cn[e.k];sub=T.c[e.k];dr=`data-tbcli="${esc(T.c[e.k])}"`}
+    else if(MV.vis==='ag'){lab=T.g[e.k];sub='';dr=`data-tbagn="${esc(T.g[e.k])}"`}
+    else{lab=T.ad[e.k]||T.a[e.k];const x=cu[e.k],um=String(T.au[e.k]||'').toLowerCase();sub=`${T.a[e.k]} · costo medio ${fmt(x.c)}${um?'/'+um:''} · venduto a ${fmt(e.fc/e.q)}${um?'/'+um:''}`;dr=`data-tbart="${esc(T.a[e.k])}"`}
+    return `<li><button type="button" ${dr}><span class="l"><b class="mr-t">${esc(lab||'—')}</b>${sub?`<small>${esc(sub)}</small>`:''}<small>fatturato ${fmt(e.f)}${e.f-e.fc>0.5?` (${fmt(e.f-e.fc)} senza costo)`:''}</small></span><span class="r"><b class="mr-${mCls(e.p)}">${fmt(e.m)}</b><small class="mr-${mCls(e.p)}">${pc(e.p)}</small></span></button></li>`}).join('')}</ul>`;
+  if(L.length>TB.lim)h+=`<button class="more" data-tbmore="1">Mostra altri ${Math.min(200,L.length-TB.lim)} di ${L.length-TB.lim}</button>`;
+  return h+`<p class="hint">Tocca una riga per filtrare: un prodotto mostra a quali clienti è venduto e con che margine, un cliente o un agente mostra i suoi prodotti.</p>`}
+function controlli(R,cu){const A=new Map();
+  for(const r of R){let e=A.get(r[2]);if(!e){e={k:r[2],f:0,q:0};A.set(r[2],e)}e.f+=r[4];e.q+=r[3]}
+  const L=[...A.values()],sotto=L.filter(e=>{const x=cu[e.k];return x&&!x.bad&&e.q>0&&e.f>0&&e.f<e.q*x.c}).map(e=>Object.assign(e,{m:e.f-e.q*cu[e.k].c})).sort((a,b)=>a.m-b.m),
+    dub=L.filter(e=>cu[e.k]&&cu[e.k].bad).sort((a,b)=>b.f-a.f),senza=L.filter(e=>!cu[e.k]&&e.f>0).sort((a,b)=>b.f-a.f);
+  const riga=(e,right)=>{const um=String(T.au[e.k]||'').toLowerCase(),x=cu[e.k];return`<li><button type="button" data-tbart="${esc(T.a[e.k])}" data-mrto="cli"><span class="l"><b>${esc(T.ad[e.k]||T.a[e.k])}</b><small>${esc(T.a[e.k])}${x?` · costo medio ${fmt(x.c)}${um?'/'+um:''}`:''}${e.q?` · venduto a ${fmt(e.f/e.q)}${um?'/'+um:''}`:''}</small></span><span class="r">${right}</span></button></li>`};
+  let h=`<section class="st"><h3>Venduti sotto costo (${sotto.length})</h3>${sotto.length?`<ul class="tb-l">${sotto.slice(0,40).map(e=>riga(e,`<b class="mr-neg">${fmt(e.m)}</b><small>su ${fmt(e.f)}</small>`)).join('')}</ul>`:'<p class="hint">Nessun articolo venduto sotto il costo medio nel periodo.</p>'}</section>`;
+  h+=`<section class="st"><h3>Costo da verificare (${dub.length})</h3><p class="hint">Il costo medio d'acquisto è molto diverso dal prezzo di vendita: di solito l'articolo è comprato in un'unità diversa da quella venduta (scatole e pezzi, rotoli e metri). Questi articoli sono esclusi dal margine.</p>${dub.length?`<ul class="tb-l">${dub.slice(0,30).map(e=>riga(e,`<b>${fmt(e.f)}</b><small>fatturato</small>`)).join('')}</ul>`:''}</section>`;
+  h+=`<section class="st"><h3>Senza acquisti registrati (${senza.length})</h3><p class="hint">Articoli venduti nel periodo che non compaiono nel prospetto degli acquisti: servizi, trasporti, articoli prodotti internamente o codici cambiati.</p>${senza.length?`<ul class="tb-l">${senza.slice(0,30).map(e=>riga(e,`<b>${fmt(e.f)}</b><small>fatturato</small>`)).join('')}</ul>`:''}</section>`;
+  return h}
+function rotazione(){const t=new Date(),da=ymd(new Date(t.getFullYear()-1,t.getMonth(),t.getDate())),idx=new Map();T.a.forEach((c,i)=>idx.set(String(c).trim().toUpperCase(),i));
+  const q12=new Float64Array(T.a.length),f12=new Float64Array(T.a.length),ult=new Int32Array(T.a.length);
+  for(const r of T.r){if(r[0]>ult[r[2]])ult[r[2]]=r[0];if(r[0]>=da){q12[r[2]]+=r[3];f12[r[2]]+=r[4]}}
+  const aq=TB.art?norm(TB.art).split(/\s+/).filter(Boolean):[];
+  const L=Object.entries(CO.k).map(([c,x])=>{const i=idx.get(c);return{c,x,i,q:i==null?0:q12[i],f:i==null?0:f12[i],u:i==null?0:ult[i]}})
+    .filter(e=>!aq.length||aq.every(w=>norm(e.c).includes(w)||norm(e.x[5]).includes(w)));
+  const fermi=L.filter(e=>e.x[4]>=20230101&&e.q<=0&&e.x[3]>0).sort((a,b)=>b.x[3]-a.x[3]);
+  const vivi=L.filter(e=>e.q>0&&e.x[2]>0).map(e=>Object.assign(e,{mesi:e.x[2]/e.q*12})).sort((a,b)=>b.f-a.f);
+  const riga=(e,right)=>`<li><button type="button" data-tbart="${esc(e.c)}" data-mrto="art"><span class="l"><b>${esc(e.x[5]||e.c)}</b><small>${esc(e.c)} · ultimo acquisto ${e.x[4]?dIt(e.x[4]):'—'} · ultima vendita ${e.u?dIt(e.u):'mai'}</small></span><span class="r">${right}</span></button></li>`;
+  let h=`<p class="hint">Calcolata sugli <b>ultimi 12 mesi</b> (dal ${dIt(da)}), qualunque sia il periodo scelto. Per la rotazione vera (giacenza media e indice di rotazione) servono le giacenze: arriveranno con l'app di inventario.</p>`;
+  h+=`<section class="st"><h3>Articoli fermi (${fermi.length})</h3><p class="hint">Acquistati dal 2023 in poi e mai venduti negli ultimi 12 mesi, ordinati per valore acquistato.</p>${fermi.length?`<ul class="tb-l">${fermi.slice(0,60).map(e=>riga(e,`<b>${fmt(e.x[3])}</b><small>${nq(e.x[2])} ${esc(String(e.x[1]||'').toLowerCase())} acquistati</small>`)).join('')}</ul>`:'<p class="hint">Nessuno.</p>'}</section>`;
+  h+=`<section class="st"><h3>Più venduti negli ultimi 12 mesi</h3><p class="hint">Accanto: fatturato e quantità vendute nell'anno, e quantità acquistata in tutto dal 2018.</p><ul class="tb-l">${vivi.slice(0,60).map(e=>riga(e,`<b>${fmt(e.f)}</b><small>${nq(e.q)} ${esc(String(e.x[1]||'').toLowerCase())} · acquistati in tutto ${nq(e.x[2])}</small>`)).join('')}</ul></section>`;
+  return h}
+window.MARX={load:()=>USR().mar?loadCosti():Promise.resolve(null),
+  box(code,net,um){if(!CO||!USR().mar)return'';const x=CO.k[String(code||'').trim().toUpperCase()];if(!x||!(x[0]>0))return'';
+    const p=net>0?(net-x[0])/net:null,bad=net>0&&(x[0]/net>3||x[0]/net<0.05);
+    return `<div class="pz-mar"><small>Solo direzione · costo medio d'acquisto</small><b>${fmt(x[0])}${um?'/'+esc(um):''}</b>${bad?'<small>unità diversa dalla vendita: da verificare</small>':`<small class="mr-${mCls(p)}">margine al netto <b>${pc(p)}</b> · ${fmt(net-x[0])}${um?'/'+esc(um):''}</small>`}<small>ultimo acquisto ${x[4]?dIt(x[4]):'—'}</small></div>`}};
+
 function mesiDi(R){const [a,b]=range(),lo=Math.floor((a||R[0]&&R[0][0]||0)/100),hi=Math.floor(Math.min(b,ymd(new Date()))/100),L=[];
   let y=Math.floor(lo/100),m=lo%100;if(!lo)return L;while(y*100+m<=hi&&L.length<120){L.push(y*100+m);m++;if(m>12){m=1;y++}}return L}
 function barreV(M,val,prev){const W=420,H=230,pl=46,pb=26,pt=12,n=M.length;if(!n)return'';const mx=Math.max(1,...M.map(m=>val[m]||0),...(prev?M.map(m=>prev[m]||0):[]));
@@ -1163,23 +1237,24 @@ function setDisp(L){for(const k in DISP)delete DISP[k];L.forEach(x=>{if(x.stato=
 
 /* ---------- modalità ---------- */
 function setMode(m){MODE=m;if(window.PZX&&PZX.restore)PZX.restore();try{sessionStorage.setItem('tvc-mode',m)}catch(e){}const app=m==='app';document.querySelector('nav').hidden=!app;$('cbar')&&($('cbar').hidden=true);
-  $('k-tab').setAttribute('aria-pressed',m==='tab');$('k-prz').setAttribute('aria-pressed',m==='prz');$('v-prz').hidden=m!=='prz';$('k-stat').setAttribute('aria-pressed',m==='stat');$('k-acq').setAttribute('aria-pressed',m==='acq');
+  $('k-tab').setAttribute('aria-pressed',m==='tab');$('k-prz').setAttribute('aria-pressed',m==='prz');$('v-prz').hidden=m!=='prz';$('k-stat').setAttribute('aria-pressed',m==='stat');$('k-mar').setAttribute('aria-pressed',m==='mar');$('k-acq').setAttribute('aria-pressed',m==='acq');
   if(!app){$('k-ord').setAttribute('aria-pressed',false);$('k-prev').setAttribute('aria-pressed',false)}
   for(const x of ['lis','ord','cli','nc','inv'])$('v-'+x).hidden=!app||x!==S.view;
-  $('v-tab').hidden=m!=='tab'&&m!=='stat';$('v-acq').hidden=m!=='acq';
+  $('v-tab').hidden=m!=='tab'&&m!=='stat'&&m!=='mar';$('v-acq').hidden=m!=='acq';
   if(app){setKind(S.kind||'ord');show(S.view==='nc'?'cli':(S.view||'cli'))}
   else if(m==='prz'){PZX.load()}
+  else if(m==='mar'){render();Promise.all([load(),loadCosti()]).then(render).catch(e=>{$('v-tab').innerHTML=`<p class="hint">Margini non disponibili: ${esc(String(e.message||e))}</p>`})}
   else if(m==='tab'||m==='stat'){render();load().then(render).catch(e=>{$('v-tab').innerHTML=`<p class="hint">I tabulati non sono ancora disponibili: ${esc(String(e.message||e))}</p>`})}
   else{renderAcq();acqLoad()}}
 window.TABX={setMode,setDisp,get mode(){return MODE}};
-function acqBtn(){const u=USR();$('k-acq').hidden=!(u.acq&&window.TABSRV&&window.TABSRV.acq);$('k-stat').hidden=u.ruolo!=='direzione'}
+function acqBtn(){const u=USR();$('k-acq').hidden=!(u.acq&&window.TABSRV&&window.TABSRV.acq);$('k-stat').hidden=u.ruolo!=='direzione';$('k-mar').hidden=!u.mar}
 window.addEventListener('tabsrv',acqBtn);acqBtn();
 // dopo un ricaricamento torna sulla scheda che era aperta
 try{const m=sessionStorage.getItem('tvc-mode');if(m&&m!=='app'&&$('k-'+m)&&!$('k-'+m).hidden)setTimeout(()=>setMode(m),0);else if(m&&m!=='app')window.addEventListener('tabsrv',function f(){window.removeEventListener('tabsrv',f);if($('k-'+m)&&!$('k-'+m).hidden)setMode(m)})}catch(e){}
 
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='k-prz'){setMode('prz');return}
-  if(b.id==='k-tab'){setMode('tab');return}if(b.id==='k-stat'){setMode('stat');return}if(b.id==='k-acq'){setMode('acq');return}
+  if(b.id==='k-tab'){setMode('tab');return}if(b.id==='k-stat'){setMode('stat');return}if(b.id==='k-mar'){setMode('mar');return}if(b.id==='k-acq'){setMode('acq');return}
   if((b.id==='k-ord'||b.id==='k-prev')&&MODE!=='app'){MODE='app';setTimeout(()=>setMode('app'),0);return}
   const d=b.dataset;let ch=true;
   if(d.tbrep){TB.rep=d.tbrep;TB.grp=GRPS[TB.rep]?GRPS[TB.rep][0][0]:TB.grp;TB.lim=200}
@@ -1189,6 +1264,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(d.tbreset){Object.assign(TB,{per:'3m',dal:'',al:'',cli:'',art:'',ag:'',area:null})}
   else if(d.tbarea!==undefined){TB.area=d.tbarea?{t:d.tbarea,v:d.v,l:d.l}:null}
   else if(d.tbagstat!==undefined){TB.ag=d.tbagstat}
+  else if(d.mrvis){MV.vis=d.mrvis;TB.lim=200}
+  else if(d.mrord){MV.ord=d.mrord;TB.lim=200}
   else if(d.tbcli!==undefined){TB.cli=d.tbcli;TB.grp=TB.rep==='prov'?'art':'art'}
   else if(d.tbart!==undefined){TB.art=d.tbart;TB.grp='cli'}
   else if(d.tbmese){const m=d.tbmese,y=m.slice(0,4),mm=m.slice(4,6),last=new Date(+y,+mm,0).getDate();TB.per='per';TB.dal=`${y}-${mm}-01`;TB.al=`${y}-${mm}-${last}`;TB.grp=TB.rep==='con'?'art':'cli'}
@@ -1200,6 +1277,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='aq-x'){$('acqsheet').remove();return}
   else if(b.id==='aq-del'){if(!confirmDel(b))return;window.TABSRV.del(acqEdit.id).then(d=>{ACQ=d;$('acqsheet').remove();renderAcq();setDisp(d);toast('Eliminato')}).catch(e=>toast(String(e.message||e)));return}
   else ch=false;
+  if(ch&&MODE==='mar'){if(d.mrto)MV.vis=d.mrto;else if(d.tbart!==undefined)MV.vis='cli';else if(d.tbcli!==undefined||d.tbagn!==undefined)MV.vis='art'}
   if(ch){render();if(d.tbcli!==undefined||d.tbart!==undefined||d.tbmese||d.tbagn!==undefined||d.tbagstat!==undefined||(d.tbarea!==undefined&&d.tbarea))$('v-tab').scrollIntoView({block:'start'})}});
 let tmr=null;
 document.addEventListener('input',e=>{const t=e.target;
@@ -1256,6 +1334,7 @@ function scheda(){const it=item(pzSel);if(!it){pzSel=null;return lista()}
       <div class="pz-k pz-res"><div><small>Netto${pk?' al '+uc:''}</small><b>${fmt(pk?Math.round(c.net*pk.n*100)/100:c.net)}</b><small>${pk?fmt(c.net)+'/'+u:'al '+(u||'pezzo')}${c.d?' · sconto '+(c.d*100).toLocaleString('it-IT',{maximumFractionDigits:2})+'%':''}</small></div>
       <div><small>Totale${q?' per '+q2(q)+' '+(pk?esc(q===1?pk.one:pk.many):u):''}</small><b>${fmt(c.tot)}</b>${pk?`<small>${q2((q||1)*pk.n)} ${esc(pk.u||u)}</small>`:''}</div>
       ${pv&&pv.eur!=null?`<div class="pvb"><small>Tua provvigione</small><b>${fmt(pv.eur)}</b><small>${String(pv.pct).replace('.',',')}%</small></div>`:''}</div>
+      ${window.MARX?MARX.box(code,c.net,u):''}
       ${c.bad?`<p class="minw">⚠ ${esc(errTxt?errTxt(c):'Sconto oltre il massimo consentito')}</p>`:''}</div>`}
   h+=giacBox(it)+(window.infoSezione?window.infoSezione(it):'')+`<button type="button" class="go tb-new" data-pzadd="${n}">+ Aggiungi all'ordine</button></div>`;
   return h}
@@ -1272,7 +1351,7 @@ function render(){const v=$('v-prz');if(!v)return;restore();if(!DB){v.innerHTML=
   $('pz-host').append(L);L.hidden=false;const h=$('clihint');if(h)h.style.display='none';renderItems()}
 function rOut(){if(!pzSel){if(TABX.mode==='prz')renderItems();return}const o=$('pz-out');if(o){o.innerHTML=scheda();if(window.infoDopo)infoDopo(o)}}
 window.giacTagPz=giacTag;
-window.PZX={render,restore,apri(n){TABX.setMode('prz');pzSel=n;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})},load(){render();giacenze().then(()=>{if(TABX.mode==='prz')rOut()})}};
+window.PZX={render,restore,apri(n){TABX.setMode('prz');pzSel=n;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})},load(){render();giacenze().then(()=>{if(TABX.mode==='prz')rOut()});if(window.MARX)MARX.load().then(()=>{if(TABX.mode==='prz'&&pzSel)rOut()}).catch(()=>{})}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.pz){pzSel=+d.pz;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})}
   else if(d.pzback){pzSel=null;render();const i=$('q');if(i)i.focus()}
@@ -1402,6 +1481,8 @@ window.dispatchEvent(new Event('asx'));
 .tb-l .det{word-break:break-word}
 .tb-new{width:100%;min-height:50px;border-radius:12px;font-weight:800;font-size:16px;border:2px solid;margin:4px 0 8px}
 .tb-l .sec{border:2px solid var(--ink);border-radius:10px;padding:6px 12px;font-weight:700;min-height:38px}
+.mr-sum{display:grid!important;grid-template-columns:1fr 1fr}.mr-sum>div:last-child{grid-column:1/-1}.tb-l .r{flex-shrink:0}.mr-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.mr-neg{color:#c62828!important}.mr-low{color:#d9480f!important}.mr-mid{color:#b08900!important}.mr-ok{color:#2e7d32!important}
+.pz-mar{border:2px dashed var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;display:grid;gap:3px}.pz-mar b{font-size:18px}.pz-mar small{font-size:12.5px;color:var(--mut)}
 .st{border:2px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}.st h3{margin:0 0 8px;font-size:16px}
 .ch{width:100%;height:auto;display:block}.ch .gl{stroke:var(--line);stroke-width:1}.ch .ax{fill:var(--mut);font-size:14px}.st .ch{max-width:760px}
 .lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;margin-top:6px}.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
