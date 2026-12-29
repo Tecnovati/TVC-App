@@ -35,6 +35,12 @@ button{cursor:pointer}
 #as-prova{background:#e6ff00;color:#15181b;font-weight:700;text-align:center;padding:6px 12px;font-size:14px}
 #as-out{background:#fff;border:0;color:#15181b;font-weight:800;border-radius:8px;min-height:34px;padding:0 14px;font-family:inherit;font-size:14px}
 .as-wait{opacity:.6;pointer-events:none}
+#as-cf{position:fixed;inset:0;z-index:1001;background:rgba(10,12,14,.72);display:flex;align-items:center;justify-content:center;padding:20px}
+#as-cf form{background:var(--bg,#fff);color:var(--ink,#15181b);border-radius:16px;padding:20px;width:min(360px,100%);display:grid;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+#as-cf b{font-size:19px}#as-cf p{margin:0;color:var(--mut,#555)}#as-cf .e{color:#c62828;font-weight:700;min-height:1em}
+#as-cf input{font:inherit;font-size:18px;padding:12px;border-radius:10px;border:2px solid var(--line,#ccc);background:var(--bg,#fff);color:inherit}
+#as-cf div{display:flex;gap:10px;justify-content:flex-end}#as-cf button{font:inherit;font-weight:700;min-height:46px;padding:0 18px;border-radius:10px;border:2px solid var(--ink,#15181b);background:none;color:inherit}
+#as-cf button[type=submit]{background:#dc263d;border-color:#dc263d;color:#fff}
 #as-load{position:fixed;inset:0;z-index:1000;background:#15181b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center}
 #as-load[hidden]{display:none}
 #as-load .lg{perspective:600px}
@@ -66,10 +72,21 @@ button{cursor:pointer}
     document.addEventListener('DOMContentLoaded',()=>window.dispatchEvent(new Event('tabsrv')))}}catch(e){}if(!tok&&/^[0-9a-f-]{20,}$/i.test(TKU))tok=TKU;
   // dentro Google: google.script.run; sulla pagina esterna: chiamate dirette all'indirizzo /exec (senza i cookie di Google, così nessun problema con più account)
   const API='https://script.google.com/macros/s/AKfycbxv57azrSPrvbJgrUB6IiQtVySPHbsIl4l7I6LJvixiATipfoynLGbfy6zj-K8wQ1E/exec',ESTERNO=!(window.google&&google.script&&google.script.run);
-  const call=(fn,...a)=>ESTERNO
+  const call0=(fn,...a)=>ESTERNO
     ?fetch(API,{method:'POST',credentials:'omit',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:a})})
        .then(r=>{if(!r.ok)throw new Error('Server non raggiungibile ('+r.status+')');return r.json()}).then(x=>{if(!x.ok)throw new Error(x.e||'Errore');return x.r})
     :new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
+  // Margini e Acquisti: se la password non è stata data da poco il server risponde CONFERMA → si chiede la password e si riprova
+  let chiede=null;
+  function chiediPw(msg){if(chiede)return chiede;chiede=new Promise((ok,ko)=>{const d=document.createElement('div');d.id='as-cf';
+    d.innerHTML='<form><b>Dati riservati</b><p></p><input type="password" autocomplete="current-password" inputmode="numeric" aria-label="Password"><span class="e" role="alert"></span><div><button type="button" class="no">Annulla</button><button type="submit">Conferma</button></div></form>';
+    d.querySelector('p').textContent=msg;document.body.append(d);const i=d.querySelector('input');setTimeout(()=>i.focus(),50);
+    const fine=()=>{d.remove();chiede=null};
+    d.querySelector('.no').onclick=()=>{fine();ko(new Error('Conferma annullata: i dati riservati restano chiusi.'))};
+    d.querySelector('form').onsubmit=async e=>{e.preventDefault();const b=d.querySelector('[type=submit]');b.disabled=true;
+      try{await call0('sblocca',tok,i.value);fine();ok()}catch(x){d.querySelector('.e').textContent=String(x&&x.message||x);i.value='';i.focus();b.disabled=false}}});return chiede}
+  const call=(fn,...a)=>call0(fn,...a).catch(async e=>{const m=String(e&&e.message||e);if(!/CONFERMA/.test(m))throw e;
+    await chiediPw(m.replace(/^.*CONFERMA:\s*/,''));return call0(fn,...a)});
   let give;const ready=new Promise(r=>give=r);
   window.AS={call,ready,get tok(){return tok}};
   const L=()=>document.getElementById('as-login');
@@ -104,7 +121,10 @@ button{cursor:pointer}
     const t2=setTimeout(()=>{if(!document.getElementById('as-load').hidden)document.getElementById('as-lmsg').textContent='Carico listino, clienti e storico…'},1500);
     try{const u=document.getElementById('as-user').value;try{localStorage.setItem('tvc-user',u)}catch(x){}
       // una sola chiamata: il server controlla la password e manda subito anche listino, clienti e storico
-      const r=await call('login',u,document.getElementById('as-pin').value,verLoc());tok=r.tok;try{localStorage.setItem(TK,tok)}catch(x){}
+      // identificativo casuale del dispositivo: serve solo ad avvisare la direzione quando qualcuno entra da un dispositivo nuovo
+      let dev='';try{dev=localStorage.getItem('tvc-dev')||'';if(!dev){dev=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now());localStorage.setItem('tvc-dev',dev)}}catch(x){}
+      const ua=navigator.userAgent.replace(/^Mozilla\/5\.0 /,'').slice(0,150);
+      const r=await call('login',u,document.getElementById('as-pin').value,verLoc(),{id:dev,ua});tok=r.tok;try{localStorage.setItem(TK,tok)}catch(x){}
       document.getElementById('as-pin').value='';clearTimeout(t2);await boot(r.dati||null)}
     catch(err){fineCarica();document.getElementById('as-err').textContent=String(err&&err.message||err)}
     b.disabled=false;b.textContent='Entra'});
@@ -147,8 +167,8 @@ button{cursor:pointer}
     if(b.id==='as-homeb'){if(!confirm('Si apre la pagina dell\'app con il tuo accesso già fatto. Poi tocca Condividi → Aggiungi alla schermata Home ed elimina la vecchia icona. Non inviare a nessuno il link di quella pagina: contiene il tuo accesso.'))return;
       const a=document.createElement('a');a.href=URL_APP+(URL_APP.indexOf('?')<0?'?':'&')+'k='+encodeURIComponent(tok);a.target='_top';document.body.append(a);a.click();return}
     if(b.id==='as-out'){if(!X.confirmDel(b))return;call('logout',tok).catch(()=>{});tok=null;
-      // dati del vecchio utente via dal dispositivo (il venduto resta: è uguale per tutti)
-      try{[TK,'tvc-ordini-v1','tvc-note-v1','tvc-nuovi-v1','tvc-mailcli','tvc-abi','tvc-user','tvc-u'].forEach(k=>localStorage.removeItem(k));const v=JSON.parse(localStorage.getItem('tvc-ver')||'{}');delete v.abi;localStorage.setItem('tvc-ver',JSON.stringify(v))}catch(x){}
+      // all'uscita sul dispositivo non resta nessun dato: clienti, note, ordini, storico vendite (restano solo tema, foto del catalogo e identificativo del dispositivo)
+      try{[TK,'tvc-ordini-v1','tvc-note-v1','tvc-nuovi-v1','tvc-mailcli','tvc-abi','tvc-ven','tvc-ver','tvc-user','tvc-u'].forEach(k=>localStorage.removeItem(k));sessionStorage.clear()}catch(x){}
       // l'app gira dentro una cornice di Google: si riapre dall'indirizzo /exec invece di ricaricare la cornice (che resterebbe bianca)
       if(ESTERNO){location.reload()}
       else if(URL_APP){const a=document.createElement('a');a.href=URL_APP;a.target='_top';document.body.append(a);a.click()}
@@ -1033,7 +1053,7 @@ function rows(){const [a,b]=range(),cq=norm(TB.cli).trim(),aw=norm(TB.art).split
 function render(){const v=$('v-tab');if(!T){v.innerHTML='<p class="hint">Carico i tabulati…</p>';return}
   const u=USR(),multiAg=T.g.length>1,isTutti=T.ruolo==='tutti';
   const ST=MODE==='stat',MR=MODE==='mar';
-  let h=`<h2 class="tb-h">${MR?'Margini e rotazione':ST?'Statistiche':'Tabulati'}</h2><p class="hint">Venduto dal gestionale aggiornato al <b>${esc(T.v)}</b>${MR&&CO&&CO.v?` · costi d'acquisto aggiornati al <b>${esc(CO.v)}</b>`:''}${T.ruolo==='agente'?' · solo i tuoi clienti':''}.</p>${MR?visChips():''}
+  let h=`<h2 class="tb-h">${MR?'Margini e rotazione':ST?'Statistiche':'Tabulati'}</h2><p class="hint">Venduto dal gestionale aggiornato al <b>${esc(T.v)}</b>${MR&&CO&&CO.v?` · costi d'acquisto aggiornati al <b>${esc(CO.v)}</b>`:''}${T.ruolo==='agente'?' · solo i tuoi clienti':''}.</p>${window.AS&&USR().ruolo==='direzione'?`<div class="upd"><button type="button" class="updb" data-tbupd="1">↻ Aggiorna ora dalla posta</button><div id="upd-out" role="status" aria-live="polite"></div></div>`:''}${MR?visChips():''}
   ${ST||MR?'':`<div class="chips" role="group" aria-label="Tabulato">${REPS.map(([k,l])=>`<button data-tbrep="${k}" aria-pressed="${TB.rep===k}">${l}</button>`).join('')}</div>`}
   <div class="tb-f">
    <div class="chips" role="group" aria-label="Periodo">${PERS.map(([k,l])=>`<button data-tbper="${k}" aria-pressed="${TB.per===k}">${l}</button>`).join('')}</div>
@@ -1047,7 +1067,26 @@ function render(){const v=$('v-tab');if(!T){v.innerHTML='<p class="hint">Carico 
    ${TB.cli||TB.art||TB.ag||TB.area||TB.per!=='3m'?'<button type="button" class="tb-reset" data-tbreset="1">Azzera filtri</button>':''}
   </div><datalist id="tb-cl">${T.cn.map((n,i)=>`<option value="${esc(n)}">${esc(T.c[i])}</option>`).join('')}</datalist>`;
   h+=MR?margini():ST?stat():TB.rep==='ord'?ordini():tabella();
-  v.innerHTML=h}
+  const SEC=ST&&window.AS&&USR().ruolo==='direzione';
+  if(SEC)h+=`<section class="st" id="sec-box"><h3>Sicurezza · accessi aperti</h3><p class="hint">Carico…</p></section>`;
+  v.innerHTML=h;if(SEC)sicurezza()}
+// solo direzione: quanti dispositivi ha collegati ogni utente, e tasto per scollegarlo da tutti
+function sicurezza(){const box=$('sec-box');if(!box)return;
+  AS.call('getUtenti',AS.tok).then(L=>{const b=$('sec-box');if(!b)return;
+    b.innerHTML=`<h3>Sicurezza · accessi aperti</h3><p class="hint">Dispositivi su cui ogni utente è collegato adesso. <b>Disconnetti</b> chiude l'accesso su tutti i suoi dispositivi (telefono perso, agente che lascia): dovrà rientrare con la password. Per bloccarlo del tutto metti NO in «Attivo» nel foglio Agenti o cambia la password.</p>
+    <ul class="tb-l">${L.map(u=>`<li><div class="tb-o"><span class="l"><b>${esc(u.nome)}</b><small>${esc(u.user||'senza nome utente')} · ${esc(u.ruolo)}${u.attivo?'':' · disattivato'}</small></span><span class="r"><b>${u.sessioni}</b><small>${u.sessioni===1?'dispositivo':'dispositivi'}</small>${u.sessioni&&u.nome!==USR().nome?`<button type="button" class="sec" data-secout="${esc(u.nome)}">Disconnetti</button>`:''}</span></div></li>`).join('')}</ul>`})
+  .catch(e=>{const b=$('sec-box');if(b)b.querySelector('.hint').textContent='Non disponibile: '+String(e.message||e)})}
+// solo direzione: importa subito venduto, clienti e acquisti arrivati per mail (come fa l'importazione delle 19 e delle 7)
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tbupd]');if(!b)return;const o=$('upd-out');
+  b.disabled=true;b.innerHTML='<span class="spin" aria-hidden="true"></span> Aggiornamento in corso… (può richiedere un minuto)';if(o)o.innerHTML='';
+  AS.call('aggiornaOra',AS.tok).then(r=>{const righe=String(r||'').split('\n').filter(Boolean),nuovo=righe.some(x=>!/Nessuna mail nuova/.test(x));
+    const o2=$('upd-out');if(o2)o2.innerHTML=`<ul>${righe.map(x=>`<li>${esc(x.length>260?x.slice(0,260)+'… (dettagli nella scheda Importazioni del foglio Dati)':x)}</li>`).join('')}</ul>${nuovo?'<button type="button" class="updb" data-tbreload="1">Ricarica l\'app con i dati nuovi</button>':''}`;
+    const b2=document.querySelector('[data-tbupd]');if(b2){b2.disabled=false;b2.textContent='↻ Aggiorna ora dalla posta'}})
+  .catch(x=>{const o2=$('upd-out');if(o2)o2.innerHTML=`<p class="minw">Aggiornamento non riuscito: ${esc(String(x.message||x))}</p>`;const b2=document.querySelector('[data-tbupd]');if(b2){b2.disabled=false;b2.textContent='↻ Aggiorna ora dalla posta'}})});
+document.addEventListener('click',e=>{if(e.target.closest('[data-tbreload]'))location.reload()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-secout]');if(!b)return;const n=b.dataset.secout;
+  if(!confirm('Scollegare '+n+' da tutti i suoi dispositivi? Dovrà rientrare con la password.'))return;b.disabled=true;
+  AS.call('esciDaTutti',AS.tok,n).then(k=>{if(window.toast)toast(n+': '+k+' accessi chiusi');sicurezza()}).catch(x=>{alert(String(x.message||x));b.disabled=false})});
 
 function tabella(){const R=rows(),rep=TB.rep,g=TB.grp,u=USR(),mio=norm(T.mio||u.nome);
   const provOn=rep==='prov',agMio=T.ruolo==='agente'||T.ruolo==='tutti';
@@ -1481,7 +1520,10 @@ window.dispatchEvent(new Event('asx'));
 .tb-l .det{word-break:break-word}
 .tb-new{width:100%;min-height:50px;border-radius:12px;font-weight:800;font-size:16px;border:2px solid;margin:4px 0 8px}
 .tb-l .sec{border:2px solid var(--ink);border-radius:10px;padding:6px 12px;font-weight:700;min-height:38px}
-.mr-sum{display:grid!important;grid-template-columns:1fr 1fr}.mr-sum>div:last-child{grid-column:1/-1}.tb-l .r{flex-shrink:0}.mr-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.mr-neg{color:#c62828!important}.mr-low{color:#d9480f!important}.mr-mid{color:#b08900!important}.mr-ok{color:#2e7d32!important}
+.mr-sum{display:grid!important;grid-template-columns:1fr 1fr}.mr-sum>div:last-child{grid-column:1/-1}.tb-l .r{flex-shrink:0}.mr-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.upd{margin:2px 0 12px}.updb{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:none;color:inherit;display:inline-flex;align-items:center;gap:8px}.updb:disabled{opacity:.7}
+#upd-out ul{margin:8px 0;padding-left:18px;font-size:14px;color:var(--mut)}#upd-out li{margin:4px 0;overflow-wrap:anywhere}
+.spin{width:16px;height:16px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spn .8s linear infinite;display:inline-block}@keyframes spn{to{transform:rotate(360deg)}}
+.mr-neg{color:#c62828!important}.mr-low{color:#d9480f!important}.mr-mid{color:#b08900!important}.mr-ok{color:#2e7d32!important}
 .pz-mar{border:2px dashed var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;display:grid;gap:3px}.pz-mar b{font-size:18px}.pz-mar small{font-size:12.5px;color:var(--mut)}
 .st{border:2px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}.st h3{margin:0 0 8px;font-size:16px}
 .ch{width:100%;height:auto;display:block}.ch .gl{stroke:var(--line);stroke-width:1}.ch .ax{fill:var(--mut);font-size:14px}.st .ch{max-width:760px}
