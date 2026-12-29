@@ -815,6 +815,7 @@ function openSheet(n){const it=item(n);if(!it)return;shN=n;const [,code,desc,pri
   const habTxt=dispTag(code,true)+(hab&&hab.sc!=null?`<div class="habsc"><b>Sconto abituale del cliente: ${esc(String(hab.sc).replace('.',','))}%</b><span>${hab.y?`dagli ultimi ordini del ${esc(hab.y)}`:'mediana degli ordini degli ultimi 24 mesi'}${hs&&hs.cap?' · oltre il massimo attuale, proposto il massimo consentito':''}${!l&&hs?' · già inserito qui sotto':''}</span></div>`:'');
   const d=document.createElement('div');d.className='sheet';d.id='sheet';
   d.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="sh-t"><h2 id="sh-t">${esc(desc)}</h2><div class="meta">${code?`<span>${esc(code)}</span>`:''}<span>listino ${price==null?'su richiesta':fmt(price)+(um?' al '+esc(um):'')}</span></div>
+  ${window.AS&&code?`<div class="sh-inv" data-ginv="${esc(code)}"><div class="pz-inv"><p class="hint">Leggo la giacenza di magazzino…</p></div></div>`:''}
   <div class="lbl">Quantità${packOf(it)?' ('+pkTxt(packOf(it))+')':um?' ('+esc(um)+')':''}${hab?` <span class="meta" style="display:inline">· di solito ${esc(String(hq))}</span>`:''}</div>
   <div class="qty" style="max-width:220px"><button type="button" data-sq="-1" aria-label="Meno">−</button><input id="sh-q" inputmode="decimal" value="${esc(String(l?l.q:hq).replace('.',','))}" aria-label="Quantità"><button type="button" data-sq="1" aria-label="Più">+</button></div>
   ${habTxt}
@@ -826,7 +827,7 @@ function openSheet(n){const it=item(n);if(!it)return;shN=n;const [,code,desc,pri
   <div class="sh-net"><span id="sh-u"></span><strong id="sh-n"></strong></div>
   <p class="meta" id="sh-tot" style="margin:6px 2px 0"></p><div class="prov" style="margin-top:10px"><span id="sh-pp">Provvigione</span><strong id="sh-pe"></strong><p class="meta" id="sh-pc" style="margin:0;width:100%"></p></div>
   <div class="btns" style="margin-top:16px"><button class="go" id="sh-ok" type="button">${l?'Aggiorna riga':'Aggiungi all\'ordine'}</button><button class="sec" id="sh-cp" type="button">Copia netto</button><button class="sec" id="sh-no" type="button">Chiudi</button></div></div>`;
-  document.body.append(d);shUpd()}
+  document.body.append(d);shUpd();if(window.invDopo)invDopo(d)}
 function shVals(){return {q:num($('sh-q').value),sc:jn($('sh-s1').value,$('sh-s2').value)}}
 function shUpd(){const {q,sc}=shVals(),c=lineCalc({n:shN,q,sc}),[a,b]=sp(sc);
   document.querySelectorAll('[data-p1]').forEach(x=>x.setAttribute('aria-pressed',num(x.dataset.p1)===num(a)));
@@ -1178,7 +1179,30 @@ function controlli(R,cu){const A=new Map();
   h+=`<section class="st"><h3>Costo da verificare (${dub.length})</h3><p class="hint">Il costo medio d'acquisto è molto diverso dal prezzo di vendita: di solito l'articolo è comprato in un'unità diversa da quella venduta (scatole e pezzi, rotoli e metri). Questi articoli sono esclusi dal margine.</p>${dub.length?`<ul class="tb-l">${dub.slice(0,30).map(e=>riga(e,`<b>${fmt(e.f)}</b><small>fatturato</small>`)).join('')}</ul>`:''}</section>`;
   h+=`<section class="st"><h3>Senza acquisti registrati (${senza.length})</h3><p class="hint">Articoli venduti nel periodo che non compaiono nel prospetto degli acquisti: servizi, trasporti, articoli prodotti internamente o codici cambiati.</p>${senza.length?`<ul class="tb-l">${senza.slice(0,30).map(e=>riga(e,`<b>${fmt(e.f)}</b><small>fatturato</small>`)).join('')}</ul>`:''}</section>`;
   return h}
-function rotazione(){const t=new Date(),da=ymd(new Date(t.getFullYear()-1,t.getMonth(),t.getDate())),idx=new Map();T.a.forEach((c,i)=>idx.set(String(c).trim().toUpperCase(),i));
+let GZ=null;function loadGZ(){if(GZ)return Promise.resolve(GZ);return fetch('giacenze.json').then(r=>r.ok?r.json():null).catch(()=>null).then(d=>GZ=d||{})}
+function rotazione(){if(!GZ){loadGZ().then(()=>{if(MODE==='mar'&&MV.vis==='rot')render()});return'<p class="hint">Carico le giacenze…</p>'}
+  if(GZ&&GZ.inv)return rotazioneVera();return rotazioneStimata()}
+// con le giacenze dell'inventario: valore del magazzino a costo medio, copertura in mesi, indice di rotazione
+function rotazioneVera(){const t=new Date(),da=ymd(new Date(t.getFullYear()-1,t.getMonth(),t.getDate())),idx=new Map();T.a.forEach((c,i)=>idx.set(String(c).trim().toUpperCase(),i));
+  const q12=new Float64Array(T.a.length),f12=new Float64Array(T.a.length),ult=new Int32Array(T.a.length);
+  for(const r of T.r){if(r[0]>ult[r[2]])ult[r[2]]=r[0];if(r[0]>=da){q12[r[2]]+=r[3];f12[r[2]]+=r[4]}}
+  const aq=TB.art?norm(TB.art).split(/\s+/).filter(Boolean):[],PVx=PV||(cuArr(),PV);
+  const L=Object.entries(GZ.g||{}).filter(([c,g])=>+g[0]>0).map(([c,g])=>{const i=idx.get(c),x=CO.k[c],cu=x&&x[0]>0?x[0]:null,pv=i!=null?PVx[i]:null;
+      const bad=cu&&pv&&(cu/pv>3||cu/pv<0.05);const q=+g[0],v=i==null?0:q12[i];
+      return{c,d:(x&&x[5])||(i!=null?T.ad[i]:'')||c,um:(x&&x[1])||(i!=null?T.au[i]:'')||'',q,cu:bad?null:cu,val:!bad&&cu?q*cu:null,v,f:i==null?0:f12[i],u:i==null?0:ult[i],ua:x?x[4]:0,cop:v>0?q/(v/12):null,rot:!bad&&cu&&v>0?(v*cu)/(q*cu):null}})
+    .filter(e=>!aq.length||aq.every(w=>norm(e.c).includes(w)||norm(e.d).includes(w)));
+  const tot=L.reduce((s,e)=>s+(e.val||0),0),senzaC=L.filter(e=>e.val==null).length,costo12=L.reduce((s,e)=>s+(e.cu&&e.v?e.v*e.cu:0),0);
+  const fermi=L.filter(e=>e.v<=0).sort((a,b)=>(b.val||0)-(a.val||0)),lenti=L.filter(e=>e.cop!=null&&e.cop>12).sort((a,b)=>(b.val||0)-(a.val||0)),
+    corti=L.filter(e=>e.cop!=null&&e.cop<1.5).sort((a,b)=>a.cop-b.cop);
+  const um=e=>esc(String(e.um||'').toLowerCase());
+  const riga=(e,right)=>`<li><button type="button" data-tbart="${esc(e.c)}" data-mrto="art"><span class="l"><b class="mr-t">${esc(e.d)}</b><small>${esc(e.c)} · in magazzino ${nq(e.q)} ${um(e)}${e.cu?' · costo medio '+fmt(e.cu):''} · venduti 12 mesi ${nq(e.v)} ${um(e)} · ultima vendita ${e.u?dIt(e.u):'mai'}</small></span><span class="r">${right}</span></button></li>`;
+  let h=`<div class="tb-sum mr-sum"><div><small>Valore magazzino (a costo)</small><b>${fmt(tot)}</b></div><div><small>Rotazione annua</small><b>${tot?(costo12/tot).toLocaleString('it-IT',{maximumFractionDigits:1})+' volte':'—'}</b></div><div><small>Copertura media</small><b>${costo12?(tot/(costo12/12)).toLocaleString('it-IT',{maximumFractionDigits:1})+' mesi':'—'}</b></div></div>
+  <p class="hint">Giacenze dall'app di inventario aggiornate al <b>${esc(GZ.agg||'—')}</b> (il dettaglio di un articolo in Prezzi è sempre dal vivo). Venduto degli ultimi 12 mesi (dal ${dIt(da)}), qualunque sia il periodo scelto. ${L.length} articoli con giacenza${senzaC?`, ${senzaC} senza costo affidabile (esclusi dal valore)`:''}.</p>`;
+  h+=`<section class="st"><h3>Fermi: in magazzino e mai venduti in 12 mesi (${fermi.length})</h3>${fermi.length?`<ul class="tb-l">${fermi.slice(0,60).map(e=>riga(e,`<b>${e.val!=null?fmt(e.val):'—'}</b><small>valore</small>`)).join('')}</ul>`:'<p class="hint">Nessuno.</p>'}</section>`;
+  h+=`<section class="st"><h3>Lenti: più di 12 mesi di scorta (${lenti.length})</h3>${lenti.length?`<ul class="tb-l">${lenti.slice(0,60).map(e=>riga(e,`<b>${e.cop.toLocaleString('it-IT',{maximumFractionDigits:0})} mesi</b><small>${e.val!=null?fmt(e.val):''}</small>`)).join('')}</ul>`:'<p class="hint">Nessuno.</p>'}</section>`;
+  h+=`<section class="st"><h3>In esaurimento: meno di 6 settimane di scorta (${corti.length})</h3><p class="hint">Al ritmo di vendita dell'ultimo anno: da riordinare.</p>${corti.length?`<ul class="tb-l">${corti.slice(0,60).map(e=>riga(e,`<b class="mr-neg">${(e.cop*4.3).toLocaleString('it-IT',{maximumFractionDigits:1})} sett.</b><small>${nq(e.q)} ${um(e)}</small>`)).join('')}</ul>`:'<p class="hint">Nessuno.</p>'}</section>`;
+  return h}
+function rotazioneStimata(){const t=new Date(),da=ymd(new Date(t.getFullYear()-1,t.getMonth(),t.getDate())),idx=new Map();T.a.forEach((c,i)=>idx.set(String(c).trim().toUpperCase(),i));
   const q12=new Float64Array(T.a.length),f12=new Float64Array(T.a.length),ult=new Int32Array(T.a.length);
   for(const r of T.r){if(r[0]>ult[r[2]])ult[r[2]]=r[0];if(r[0]>=da){q12[r[2]]+=r[3];f12[r[2]]+=r[4]}}
   const aq=TB.art?norm(TB.art).split(/\s+/).filter(Boolean):[];
@@ -1339,8 +1363,20 @@ const gOf=code=>GIAC&&GIAC.g?GIAC.g[String(code||'').trim().toUpperCase()]:null;
 const q2=x=>(Math.round(x*100)/100).toLocaleString('it-IT');
 function giacTag(code){const g=gOf(code),d=DISP[String(code||'').trim().toUpperCase()];
   if(d)return dispTag(code);
-  if(!g)return'';const q=+g[0]||0;return q>0?`<span class="gq ok">Disp. ${q2(q)} ${esc(String(g[1]||'').toLowerCase())}</span>`:`<span class="gq no">Esaurito${g[4]?' · arrivo '+esc(g[4]):''}</span>`}
+  if(!g)return'';const q=+g[0]||0,um=g[1]||((DB&&(DB.items.find(x=>x[1]===code)||[])[5])||'');return q>0?`<span class="gq ok">Disp. ${q2(q)} ${esc(String(um).toLowerCase())}</span>`:`<span class="gq no">Esaurito${g[4]?' · arrivo '+esc(g[4]):''}</span>`}
+// giacenza dal vivo dall'app di inventario (tramite il server dell'app): magazzino e ubicazioni
+const GINV={},nqI=x=>(Math.round(x*100)/100).toLocaleString('it-IT');
+function invHtml(code,r){if(!r)return'<p class="hint">Leggo l\'inventario…</p>';if(r.err)return`<p class="hint">Inventario non raggiungibile: ${esc(r.err)}</p>`;
+  if(r.g==null&&!r.tot)return'<p class="hint">Articolo non ancora contato nell\'inventario di magazzino.</p>';
+  const it=DB&&DB.items.find(x=>x[1]===code),um=it?String(it[5]||'').toLowerCase():'';
+  return `<div class="pz-gk"><b>${nqI(r.g!=null?r.g:r.tot)}${um?' '+esc(um):''}</b><small>${r.g!=null?'in magazzino (inventario + carichi − scarichi)':'contati in inventario'}</small></div>${r.ub&&r.ub.length?`<p class="hint">Ubicazioni: ${r.ub.map(u=>`<b>${esc(u.u)}</b> ${nqI(u.q)}`).join(' · ')}</p>`:''}`}
+function invDopo(root){if(!window.AS)return;(root||document).querySelectorAll('[data-ginv]').forEach(x=>{const code=x.dataset.ginv,c=GINV[code];
+  const put=r=>{const b=document.querySelector(`[data-ginv="${CSS.escape(code)}"] .pz-inv`);if(b)b.innerHTML=invHtml(code,r)};
+  if(c&&Date.now()-c.t<300000){put(c.r);return}
+  AS.call('getGiacArt',AS.tok,code).then(r=>{GINV[code]={t:Date.now(),r};put(r)}).catch(e=>put({err:String(e.message||e)}))})}
+window.invDopo=invDopo;
 function giacBox(it){const code=it[1],g=gOf(code),d=DISP[String(code||'').trim().toUpperCase()];
+  if(window.AS)return `<div class="pz-g" data-ginv="${esc(code)}"><h4>Disponibilità a magazzino</h4>${d?dispTag(code,true):''}<div class="pz-inv">${invHtml(code,GINV[code]&&GINV[code].r)}</div></div>`;
   let h='<div class="pz-g"><h4>Disponibilità a magazzino</h4>';
   if(d)h+=dispTag(code,true);
   if(!GIAC)h+='<p class="hint">Carico le giacenze…</p>';
@@ -1384,12 +1420,15 @@ function restore(){const L=LIS||$('v-lis');if(!L||!LISP||L.parentNode===LISP)ret
   L.hidden=!(TABX.mode==='app'&&S.view==='lis');const h=$('clihint');if(h)h.style.display=''}
 function render(){const v=$('v-prz');if(!v)return;restore();if(!DB){v.innerHTML='<p class="hint">Carico il listino…</p>';return}
   const head=`<h2 class="tb-h">Consultazione prezzi da listino TVC aggiornato</h2><p class="hint">${esc(DB.v||'')} · prezzi + IVA. Tocca <b>Calcola</b> per sconto, netto e disponibilità, <b>i</b> per foto e documenti.</p>`;
-  if(pzSel){v.innerHTML=head+`<div id="pz-out">${scheda()}</div>`;return}
+  if(pzSel){v.innerHTML=head+`<div id="pz-out">${scheda()}</div>`;if(window.infoDopo)infoDopo(v);invDopo(v);return}
   v.innerHTML=head+'<div id="pz-host"></div>';
   const L=LIS||(LIS=$('v-lis'));if(!LISP){LISP=L.parentNode;LISN=L.nextSibling}
   $('pz-host').append(L);L.hidden=false;const h=$('clihint');if(h)h.style.display='none';renderItems()}
-function rOut(){if(!pzSel){if(TABX.mode==='prz')renderItems();return}const o=$('pz-out');if(o){o.innerHTML=scheda();if(window.infoDopo)infoDopo(o)}}
+function rOut(){if(!pzSel){if(TABX.mode==='prz')renderItems();return}const o=$('pz-out');if(o){o.innerHTML=scheda();if(window.infoDopo)infoDopo(o);invDopo(o)}}
 window.giacTagPz=giacTag;
+// all'apertura: giacenze per i cartellini «Disp.» nel catalogo di Ordine e Preventivo; e ogni 10 minuti di nuovo
+function giacAvvio(){GIAC=null;giacenze().then(g=>{window.GIACX=g;if(g&&g.collegato&&typeof renderItems==='function'&&!$('v-lis').hidden)renderItems()})}
+if(window.AS){setTimeout(giacAvvio,2500);setInterval(()=>{if(!document.hidden)giacAvvio()},600000)}
 window.PZX={render,restore,apri(n){TABX.setMode('prz');pzSel=n;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})},load(){render();giacenze().then(()=>{if(TABX.mode==='prz')rOut()});if(window.MARX)MARX.load().then(()=>{if(TABX.mode==='prz'&&pzSel)rOut()}).catch(()=>{})}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.pz){pzSel=+d.pz;pzSc='';pzQt='1';render();$('v-prz').scrollIntoView({block:'start'})}
@@ -1523,6 +1562,8 @@ window.dispatchEvent(new Event('asx'));
 .mr-sum{display:grid!important;grid-template-columns:1fr 1fr}.mr-sum>div:last-child{grid-column:1/-1}.tb-l .r{flex-shrink:0}.mr-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.upd{margin:2px 0 12px}.updb{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:none;color:inherit;display:inline-flex;align-items:center;gap:8px}.updb:disabled{opacity:.7}
 #upd-out ul{margin:8px 0;padding-left:18px;font-size:14px;color:var(--mut)}#upd-out li{margin:4px 0;overflow-wrap:anywhere}
 .spin{width:16px;height:16px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spn .8s linear infinite;display:inline-block}@keyframes spn{to{transform:rotate(360deg)}}
+.pz-gk b{font-size:22px;display:block}.pz-gk small{color:var(--mut)}
+.sh-inv{border:2px solid var(--line);border-radius:12px;padding:8px 12px;margin:10px 0}.sh-inv .pz-gk b{font-size:18px;display:inline;margin-right:6px}.sh-inv p{margin:4px 0 0}
 .mr-neg{color:#c62828!important}.mr-low{color:#d9480f!important}.mr-mid{color:#b08900!important}.mr-ok{color:#2e7d32!important}
 .pz-mar{border:2px dashed var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;display:grid;gap:3px}.pz-mar b{font-size:18px}.pz-mar small{font-size:12.5px;color:var(--mut)}
 .st{border:2px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}.st h3{margin:0 0 8px;font-size:16px}
